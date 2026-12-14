@@ -1626,6 +1626,14 @@ async function restoreBackup(){
 /* ---------- Więcej / ustawienia / dane ---------- */
 function viewMore(){
   return `<h1 class="page">Więcej</h1><p class="sub">Testy, dane, backup i informacje o aplikacji.</p>
+  <h2 class="sec">Instalacja aplikacji</h2>
+  <div class="card">
+    <p>Zainstaluj MedPro2.0 jako osobną aplikację z własną ikoną na ekranie głównym.
+    Działa offline i otwiera się na cały ekran, bez paska przeglądarki.</p>
+    <div class="actions"><button class="btn" id="installBtn" onclick="App.installApp()">Zainstaluj MedPro2.0</button></div>
+    <p class="muted small" id="installHint">Jeśli przycisk nie zadziała, otwórz tę stronę w Chrome na Androidzie,
+    odśwież ją i wybierz z menu ⋮ opcję „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.</p>
+  </div>
   <div class="list">
     <button class="row-item" onclick="App.go('tests')"><span class="grow"><span class="title">Testy funkcjonalne i ROM</span><br><span class="muted small">Katalog ${TESTS.length} testów, wyniki L/P, porównania w czasie</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
@@ -1734,6 +1742,22 @@ function loadSample(){
 }
 
 /* ---------- API dla widoków + start ---------- */
+let deferredInstallPrompt=null;
+window.addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();deferredInstallPrompt=e;});
+window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;toast('MedPro2.0 zainstalowana');});
+async function installApp(){
+  if(window.matchMedia('(display-mode: standalone)').matches){toast('Aplikacja jest już zainstalowana');return;}
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    const choice=await deferredInstallPrompt.userChoice.catch(()=>null);
+    deferredInstallPrompt=null;
+    if(choice&&choice.outcome==='accepted')toast('Instaluję MedPro2.0…');
+    return;
+  }
+  toast('Otwórz w Chrome i wybierz z menu ⋮: Zainstaluj aplikację');
+  const hint=document.getElementById('installHint');
+  if(hint)hint.textContent='Chrome nie udostępnił jeszcze instalacji automatycznie. Odśwież stronę w Chrome na Androidzie, poczekaj kilka sekund i wybierz z menu ⋮ opcję „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”. Jeśli używasz innej przeglądarki (np. Samsung Internet), przełącz się na Chrome.';
+}
 window.App={
   go, closeModal, clientForm, saveClient, deleteClient,
   measurementForm, saveMeasurement, deleteMeasurement,
@@ -1744,6 +1768,7 @@ window.App={
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
+  installApp,
   syncNow:()=>performSync({manual:true}),
   backupNow:()=>performBackup({manual:true}),
   clientSearch:(v)=>{ui.clientQ=v;document.getElementById('clientList').innerHTML=clientListHtml();},
