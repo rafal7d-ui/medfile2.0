@@ -1,0 +1,1112 @@
+/* MedPro2.0 – offline aplikacja trenera medycznego (vanilla JS, dane w localStorage) */
+'use strict';
+
+/* ---------- Stałe ---------- */
+const LS_KEY = 'medpro2_v1';
+const MEAS_FIELDS = [
+  ['weight','Masa ciała','kg'],['neck','Szyja','cm'],['shoulders','Barki','cm'],
+  ['chest','Klatka piersiowa','cm'],['waist','Talia','cm'],['belt','Pas','cm'],['hips','Biodra','cm'],
+  ['thighL','Udo lewe','cm'],['thighR','Udo prawe','cm'],['calfL','Łydka lewa','cm'],['calfR','Łydka prawa','cm'],
+  ['armL','Ramię lewe','cm'],['armR','Ramię prawe','cm'],['forearmL','Przedramię lewe','cm'],['forearmR','Przedramię prawe','cm']
+];
+const PAIN_ZONES_FRONT = [
+  ['glowa','Głowa','Głowa i szyja',100,26],['szyja','Szyja','Głowa i szyja',100,56],
+  ['barkL','Bark lewy','Kończyna górna',140,72],['barkP','Bark prawy','Kończyna górna',60,72],
+  ['ramieL','Ramię lewe','Kończyna górna',152,104],['ramieP','Ramię prawe','Kończyna górna',48,104],
+  ['lokiecL','Łokieć lewy','Kończyna górna',158,138],['lokiecP','Łokieć prawy','Kończyna górna',42,138],
+  ['przedramieL','Przedramię lewe','Kończyna górna',162,170],['przedramieP','Przedramię prawe','Kończyna górna',38,170],
+  ['nadgarstekL','Nadgarstek lewy','Kończyna górna',165,198],['nadgarstekP','Nadgarstek prawy','Kończyna górna',35,198],
+  ['dlonL','Dłoń lewa','Kończyna górna',167,222],['dlonP','Dłoń prawa','Kończyna górna',33,222],
+  ['klatka','Klatka piersiowa','Tułów',100,96],['brzuch','Brzuch','Tułów',100,140],
+  ['biodroL','Biodro lewe','Kończyna dolna',124,172],['biodroP','Biodro prawe','Kończyna dolna',76,172],
+  ['udoPrzodL','Udo lewe (przód)','Kończyna dolna',118,214],['udoPrzodP','Udo prawe (przód)','Kończyna dolna',82,214],
+  ['kolanoL','Kolano lewe','Kończyna dolna',116,260],['kolanoP','Kolano prawe','Kończyna dolna',84,260],
+  ['lydkaPrzodL','Podudzie lewe (przód)','Kończyna dolna',115,304],['lydkaPrzodP','Podudzie prawe (przód)','Kończyna dolna',85,304],
+  ['kostkaL','Kostka lewa','Kończyna dolna',114,350],['kostkaP','Kostka prawa','Kończyna dolna',86,350],
+  ['stopaL','Stopa lewa','Kończyna dolna',114,378],['stopaP','Stopa prawa','Kończyna dolna',86,378]
+];
+const PAIN_ZONES_BACK = [
+  ['glowaTyl','Głowa (tył)','Głowa i szyja',100,26],['kark','Kark','Głowa i szyja',100,56],
+  ['barkTylL','Bark lewy (tył)','Kończyna górna',60,72],['barkTylP','Bark prawy (tył)','Kończyna górna',140,72],
+  ['lopatkaL','Łopatka lewa','Tułów',78,96],['lopatkaP','Łopatka prawa','Tułów',122,96],
+  ['plecyGorne','Plecy górne','Tułów',100,112],['plecyDolne','Plecy dolne / lędźwie','Tułów',100,152],
+  ['ramieTylL','Ramię lewe (tył)','Kończyna górna',48,104],['ramieTylP','Ramię prawe (tył)','Kończyna górna',152,104],
+  ['lokiecTylL','Łokieć lewy (tył)','Kończyna górna',42,138],['lokiecTylP','Łokieć prawy (tył)','Kończyna górna',158,138],
+  ['przedramieTylL','Przedramię lewe (tył)','Kończyna górna',38,170],['przedramieTylP','Przedramię prawe (tył)','Kończyna górna',162,170],
+  ['nadgarstekTylL','Nadgarstek lewy (tył)','Kończyna górna',35,198],['nadgarstekTylP','Nadgarstek prawy (tył)','Kończyna górna',165,198],
+  ['dlonTylL','Dłoń lewa (tył)','Kończyna górna',33,222],['dlonTylP','Dłoń prawa (tył)','Kończyna górna',167,222],
+  ['posladekL','Pośladek lewy','Kończyna dolna',80,182],['posladekP','Pośladek prawy','Kończyna dolna',120,182],
+  ['udoTylL','Udo lewe (tył)','Kończyna dolna',82,220],['udoTylP','Udo prawe (tył)','Kończyna dolna',118,220],
+  ['kolanoTylL','Dół podkolanowy lewy','Kończyna dolna',84,262],['kolanoTylP','Dół podkolanowy prawy','Kończyna dolna',116,262],
+  ['lydkaL','Łydka lewa','Kończyna dolna',85,306],['lydkaP','Łydka prawa','Kończyna dolna',115,306],
+  ['kostkaTylL','Kostka lewa (tył)','Kończyna dolna',86,350],['kostkaTylP','Kostka prawa (tył)','Kończyna dolna',114,350],
+  ['pietaL','Pięta lewa','Kończyna dolna',86,376],['pietaP','Pięta prawa','Kończyna dolna',114,376]
+];
+const ALL_ZONES = [...PAIN_ZONES_FRONT, ...PAIN_ZONES_BACK];
+const zoneLabel = (id) => { const z = ALL_ZONES.find((x) => x[0] === id); return z ? z[1] : id; };
+
+const TESTS = [
+  ['przysiad','Przysiad – ocena wzorca','pkt (0–10)','Funkcjonalne',false,'higher','Głębokość, ustawienie kolan, tułowia i pięt.'],
+  ['stanie1noga','Stanie na jednej nodze','s','Równowaga',true,'higher','Czas utrzymania równowagi, oczy otwarte.'],
+  ['sitReach','Sit and reach (skłon w siadzie)','cm','Mobilność',false,'higher','Zasięg palców względem stóp.'],
+  ['barkMobilnosc','Mobilność barku (zasięg za plecami)','cm','Mobilność',true,'lower','Odległość między dłońmi za plecami; mniej = lepiej.'],
+  ['kneeWall','Knee-to-wall (kostka)','cm','ROM',true,'higher','Odległość palców od ściany przy kolanie dotykającym ściany.'],
+  ['thomas','Test Thomasa','°','ROM',true,null,'Kąt zgięcia biodra / ustawienie uda.'],
+  ['slr','SLR – unoszenie wyprostowanej nogi','°','ROM',true,'higher','Kąt uniesienia nogi bez rotacji miednicy.'],
+  ['most1nog','Most biodrowy jednonóż','powt.','Siła',true,'higher','Liczba powtórzeń do zmęczenia / utraty techniki.'],
+  ['pompki','Pompki – maks. powtórzeń','powt.','Siła',false,'higher','Pełny zakres, techniczna poprawność.'],
+  ['plank','Plank (deska)','s','Wytrzymałość',false,'higher','Czas utrzymania pozycji.'],
+  ['sidePlank','Deska boczna','s','Wytrzymałość',true,'higher','Czas utrzymania pozycji na stronę.'],
+  ['ybalance','Y-balance reach','cm','Równowaga',true,'higher','Zasięg nogi wolnej (kierunek przedni).'],
+  ['rotacjaTulowia','Rotacja tułowia siedząc','°','ROM',true,'higher','Zakres rotacji odcinka piersiowego.'],
+  ['zgiecieBiodra','Zgięcie biodra (ROM)','°','ROM',true,'higher','Pomiar goniometrem/aplikacją.'],
+  ['wyprostBiodra','Wyprost biodra (ROM)','°','ROM',true,'higher','Pomiar w leżeniu na brzuchu.'],
+  ['zgiecieKolana','Zgięcie kolana (ROM)','°','ROM',true,'higher','Pełne zgięcie ok. 135°.'],
+  ['wyprostKolana','Wyprost kolana (ROM)','°','ROM',true,'higher','0° = pełny wyprost; zapisuj deficyt jako wartość ujemną.'],
+  ['zgiecieBarku','Zgięcie barku (ROM)','°','ROM',true,'higher','Uniesienie ramienia przodem, norma ok. 180°.'],
+  ['odwodzenieBarku','Odwodzenie barku (ROM)','°','ROM',true,'higher','Uniesienie ramienia bokiem, norma ok. 180°.'],
+  ['rotZewBarku','Rotacja zewnętrzna barku (ROM)','°','ROM',true,'higher','Łokieć przy tułowiu, norma ok. 90°.'],
+  ['zgiecieLokcia','Zgięcie łokcia (ROM)','°','ROM',true,'higher','Norma ok. 140–150°.'],
+  ['wyprostLokcia','Wyprost łokcia (ROM)','°','ROM',true,'higher','0° = pełny wyprost.'],
+  ['zgiecieNadgarstka','Zgięcie nadgarstka (ROM)','°','ROM',true,'higher','Norma ok. 80°.'],
+  ['wyprostNadgarstka','Wyprost nadgarstka (ROM)','°','ROM',true,'higher','Norma ok. 70°.'],
+  ['rotacjaSzyi','Rotacja szyi (ROM)','°','ROM',true,'higher','Norma ok. 80° na stronę.'],
+  ['zgiecieSzyi','Zgięcie szyi (ROM)','°','ROM',false,'higher','Norma ok. 45–50°.'],
+  ['sitStand','Sit to stand 30 s','powt.','Funkcjonalne',false,'higher','Liczba wstań z krzesła w 30 s.'],
+  ['wspiecia','Wspięcia na palce jednonóż','powt.','Siła',true,'higher','Pełny zakres, tempo kontrolowane.'],
+  ['stepDown','Step-down – kontrola kolana','pkt (0–10)','Funkcjonalne',true,'higher','Ocena ustawienia kolana i miednicy.'],
+  ['deadHang','Zwis na drążku','s','Siła chwytu',false,'higher','Czas zwisu oburącz.'],
+  ['skokWDal','Skok w dal z miejsca','cm','Moc',false,'higher','Najlepsza z 3 prób.'],
+  ['marsz6min','Test marszu 6 minut','m','Wydolność',false,'higher','Dystans w 6 minut.']
+].map(([id,name,unit,category,sides,better,desc]) => ({id,name,unit,category,sides,better,desc}));
+
+/* ---------- Stan i dane ---------- */
+let db = loadDb();
+let route = { view:'dashboard', clientId:null, tab:'pomiary' };
+let ui = { period:'month', measChart:'weight', testChart:'', progExercise:'', exQ:'', exCat:'', exMuscle:'', exEquip:'', clientQ:'' };
+
+function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[] }; }
+function loadDb(){
+  try { const raw = localStorage.getItem(LS_KEY); if (raw) return Object.assign(emptyDb(), JSON.parse(raw)); } catch(e) {}
+  return emptyDb();
+}
+function saveDb(){ try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch(e) { toast('Brak miejsca w pamięci przeglądarki'); } }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const today = () => new Date().toISOString().slice(0,10);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(',','.')); return Number.isFinite(n) ? n : null; };
+const fmt = (v, d=1) => (v === null || v === undefined || v === '') ? '—' : Number(v).toLocaleString('pl-PL',{maximumFractionDigits:d,minimumFractionDigits:0});
+const fmtDate = (iso) => { if(!iso) return '—'; const [y,m,d] = iso.split('-'); return `${d}.${m}.${y}`; };
+const byDate = (a,b) => (a.date||'').localeCompare(b.date||'') || String(a.id).localeCompare(String(b.id));
+const clientById = (id) => db.clients.find((c) => c.id === id);
+const allExercises = () => [...(window.MEDPRO_EXERCISES || []), ...db.customExercises];
+const exById = (id) => allExercises().find((e) => e.id === id);
+const clientMeasurements = (cid) => db.measurements.filter((m) => m.clientId === cid).sort(byDate);
+const clientSessions = (cid) => db.sessions.filter((s) => s.clientId === cid).sort(byDate);
+const clientPain = (cid) => db.painEntries.filter((p) => p.clientId === cid).sort(byDate);
+const clientTests = (cid) => db.testEntries.filter((t) => t.clientId === cid).sort(byDate);
+const initials = (name) => (name||'?').trim().split(/\s+/).map((w)=>w[0]).slice(0,2).join('').toUpperCase();
+
+function toast(msg){
+  const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function openModal(html){ document.getElementById('modalRoot').innerHTML = `<div class="modal-back" onclick="if(event.target===this)App.closeModal()"><div class="modal" role="dialog" aria-modal="true"><button class="modal-close" aria-label="Zamknij" onclick="App.closeModal()">×</button>${html}</div></div>`; }
+function closeModal(){ document.getElementById('modalRoot').innerHTML = ''; }
+function go(view, clientId, tab){
+  route.view = view; if (clientId !== undefined) route.clientId = clientId; if (tab) route.tab = tab;
+  render(); window.scrollTo({top:0});
+}
+function diffHtml(cur, prev, unit='', invert=false){
+  if (cur === null || cur === undefined || prev === null || prev === undefined) return '<span class="flat">—</span>';
+  const d = Math.round((cur - prev) * 10) / 10;
+  if (d === 0) return '<span class="flat">0</span>';
+  const good = invert ? d < 0 : d > 0;
+  return `<span class="${good ? 'up' : 'down'}">${d > 0 ? '+' : ''}${fmt(d)} ${unit}</span>`;
+}
+
+/* ---------- Wykres SVG ---------- */
+function lineChart(points, unit='', color='#0b7fab'){
+  const pts = points.filter((p) => p.y !== null && p.y !== undefined);
+  if (!pts.length) return '<p class="muted small">Brak danych do wykresu.</p>';
+  const W=640,H=220,P=44;
+  const ys = pts.map((p)=>p.y); let min=Math.min(...ys), max=Math.max(...ys);
+  if (min === max){ min -= 1; max += 1; }
+  const pad = (max-min)*0.15; min-=pad; max+=pad;
+  const X = (i) => pts.length===1 ? W/2 : P + i*(W-2*P)/(pts.length-1);
+  const Y = (v) => H-P - (v-min)*(H-2*P)/(max-min);
+  const line = pts.map((p,i)=>`${X(i)},${Y(p.y)}`).join(' ');
+  const dots = pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="5" fill="${color}"><title>${esc(p.x)}: ${fmt(p.y)} ${esc(unit)}</title></circle><text x="${X(i)}" y="${Y(p.y)-10}" text-anchor="middle" font-size="13" font-weight="700" fill="#075e80">${fmt(p.y)}</text>`).join('');
+  const labels = pts.map((p,i)=> (pts.length<=8 || i%Math.ceil(pts.length/8)===0 || i===pts.length-1)
+    ? `<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="11.5" fill="#5b7683">${esc(p.x)}</text>` : '').join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wykres">
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#d7e8ef" stroke-width="2"/>
+    <line x1="${P}" y1="${P-14}" x2="${P}" y2="${H-P}" stroke="#d7e8ef" stroke-width="2"/>
+    ${pts.length>1?`<polyline points="${line}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`:''}
+    ${dots}${labels}</svg>`;
+}
+
+/* ---------- Ilustracja ćwiczenia: sylwetka człowieka (wypełnione kształty) ---------- */
+const POSES = {
+  push_h:{handL:[58,86],handR:[142,86],footL:[74,186],footR:[126,186],hipY:116,lean:0},
+  push_v:{handL:[66,34],handR:[134,34],footL:[78,186],footR:[122,186],hipY:116,lean:0},
+  pull_h:{handL:[56,104],handR:[144,104],footL:[72,186],footR:[128,186],hipY:112,lean:14},
+  pull_v:{handL:[64,26],handR:[136,26],footL:[84,178],footR:[116,184],hipY:118,lean:0},
+  squat:{handL:[70,92],handR:[130,92],footL:[60,186],footR:[140,186],hipY:132,lean:8},
+  hinge:{handL:[72,128],handR:[128,128],footL:[74,186],footR:[126,186],hipY:112,lean:22},
+  lunge:{handL:[64,104],handR:[136,104],footL:[52,186],footR:[148,178],hipY:126,lean:4},
+  fly:{handL:[40,74],handR:[160,74],footL:[76,186],footR:[124,186],hipY:116,lean:0},
+  lateral:{handL:[38,66],handR:[162,66],footL:[78,186],footR:[122,186],hipY:116,lean:0},
+  shrug:{handL:[58,124],handR:[142,124],footL:[78,186],footR:[122,186],hipY:116,lean:0},
+  iso_arm:{handL:[64,82],handR:[136,118],footL:[78,186],footR:[122,186],hipY:116,lean:0},
+  iso_leg:{handL:[62,108],handR:[138,108],footL:[72,186],footR:[142,150],hipY:116,lean:0},
+  calf:{handL:[60,104],handR:[140,104],footL:[82,182],footR:[118,182],hipY:112,lean:0},
+  core:{handL:[56,150],handR:[144,150],footL:[66,186],footR:[134,186],hipY:140,lean:26},
+  rotation:{handL:[44,88],handR:[118,76],footL:[70,186],footR:[130,186],hipY:116,lean:6},
+  carry:{handL:[52,126],handR:[148,126],footL:[70,186],footR:[132,180],hipY:114,lean:0},
+  cardio:{handL:[52,78],handR:[146,116],footL:[58,182],footR:[140,164],hipY:118,lean:8},
+  mobility:{handL:[46,52],handR:[150,96],footL:[64,186],footR:[136,186],hipY:118,lean:6},
+  balance:{handL:[42,78],handR:[158,78],footL:[96,188],footR:[140,140],hipY:116,lean:0},
+  stretch:{handL:[52,44],handR:[148,60],footL:[62,186],footR:[138,186],hipY:118,lean:10}
+};
+function exerciseIllustration(ex){
+  if (ex.imageUrl) return `<img src="${esc(ex.imageUrl)}" alt="Ilustracja: ${esc(ex.name)}" style="width:100%;height:100%;object-fit:cover">`;
+  const p = POSES[ex.pattern] || POSES.mobility;
+  const hip = [100, p.hipY], neck = [100 + p.lean, p.hipY - 52], head = [100 + p.lean, p.hipY - 76];
+  const shL = [neck[0]-16, neck[1]+8], shR = [neck[0]+16, neck[1]+8];
+  const elL = [(shL[0]+p.handL[0])/2, (shL[1]+p.handL[1])/2 + 8], elR = [(shR[0]+p.handR[0])/2, (shR[1]+p.handR[1])/2 + 8];
+  const knL = [(hip[0]-12+p.footL[0])/2, (hip[1]+p.footL[1])/2], knR = [(hip[0]+12+p.footR[0])/2, (hip[1]+p.footR[1])/2];
+  const eq = (ex.equipment||'').toLowerCase();
+  let equip = '';
+  if (eq.includes('sztanga') || eq.includes('smith')) equip = `<line x1="26" y1="${p.handL[1]}" x2="174" y2="${p.handR[1]}" stroke="#33566b" stroke-width="6" stroke-linecap="round"/><rect x="18" y="${p.handL[1]-20}" width="14" height="40" rx="5" fill="#0b7fab"/><rect x="168" y="${p.handR[1]-20}" width="14" height="40" rx="5" fill="#0b7fab"/>`;
+  else if (eq.includes('hantle')) equip = `<g fill="#33566b"><rect x="${p.handL[0]-13}" y="${p.handL[1]-7}" width="26" height="14" rx="5"/><rect x="${p.handR[0]-13}" y="${p.handR[1]-7}" width="26" height="14" rx="5"/></g>`;
+  else if (eq.includes('kettlebell')) equip = `<circle cx="${p.handR[0]}" cy="${p.handR[1]+16}" r="13" fill="#33566b"/><path d="M${p.handR[0]-9} ${p.handR[1]+8} a9 9 0 0 1 18 0" fill="none" stroke="#33566b" stroke-width="5"/>`;
+  else if (eq.includes('wyciąg')) equip = `<line x1="178" y1="14" x2="${p.handR[0]}" y2="${p.handR[1]}" stroke="#7fb8cf" stroke-width="4"/><rect x="166" y="8" width="24" height="34" rx="5" fill="#cfeef9" stroke="#0b7fab"/>`;
+  else if (eq.includes('guma')) equip = `<path d="M${p.handL[0]} ${p.handL[1]} Q100 ${Math.max(p.handL[1],p.handR[1])+34} ${p.handR[0]} ${p.handR[1]}" fill="none" stroke="#e08a00" stroke-width="6" stroke-linecap="round"/>`;
+  else if (eq.includes('maszyna') || eq.includes('suwnica') || eq.includes('ergometr') || eq.includes('rower')) equip = `<rect x="158" y="52" width="30" height="128" rx="9" fill="#cfeef9" stroke="#0b7fab" stroke-width="3"/><circle cx="173" cy="82" r="11" fill="#fff" stroke="#0b7fab" stroke-width="3"/>`;
+  else if (eq.includes('drążek') || eq.includes('poręcze')) equip = `<line x1="34" y1="24" x2="166" y2="24" stroke="#33566b" stroke-width="7" stroke-linecap="round"/>`;
+  else if (eq.includes('piłka')) equip = `<circle cx="146" cy="158" r="27" fill="#57bfe6" opacity=".75"/>`;
+  else if (eq.includes('wałek')) equip = `<rect x="52" y="172" width="96" height="17" rx="8" fill="#57bfe6"/>`;
+  else if (eq.includes('mata')) equip = `<ellipse cx="100" cy="190" rx="76" ry="8" fill="#bfe9f7"/>`;
+  else if (eq.includes('skrzynia') || eq.includes('stopień') || eq.includes('krzesło')) equip = `<rect x="128" y="150" width="52" height="38" rx="6" fill="#cfeef9" stroke="#0b7fab" stroke-width="3"/>`;
+  else if (eq.includes('liny')) equip = `<path d="M${p.handL[0]} ${p.handL[1]} Q30 150 18 186 M${p.handR[0]} ${p.handR[1]} Q170 150 182 186" fill="none" stroke="#33566b" stroke-width="6" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 200 200" role="img" aria-label="Ilustracja ćwiczenia ${esc(ex.name)}">
+    <ellipse cx="100" cy="190" rx="78" ry="7" fill="#dceef6"/>
+    <path d="M${hip[0]-12} ${hip[1]} L${knL[0]} ${knL[1]} L${p.footL[0]} ${p.footL[1]}" fill="none" stroke="#1d4e68" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M${hip[0]+12} ${hip[1]} L${knR[0]} ${knR[1]} L${p.footR[0]} ${p.footR[1]}" fill="none" stroke="#276582" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="${p.footL[0]}" cy="${p.footL[1]+3}" rx="13" ry="6" fill="#12303d"/>
+    <ellipse cx="${p.footR[0]}" cy="${p.footR[1]+3}" rx="13" ry="6" fill="#12303d"/>
+    <path d="M${neck[0]} ${neck[1]} L${hip[0]} ${hip[1]}" stroke="#0b7fab" stroke-width="38" stroke-linecap="round"/>
+    <path d="M${hip[0]-19} ${hip[1]-4} h38 l4 24 h-46 z" fill="#123f57"/>
+    <path d="M${shL[0]} ${shL[1]} L${elL[0]} ${elL[1]} L${p.handL[0]} ${p.handL[1]}" fill="none" stroke="#e8b088" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M${shR[0]} ${shR[1]} L${elR[0]} ${elR[1]} L${p.handR[0]} ${p.handR[1]}" fill="none" stroke="#f2c49b" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${p.handL[0]}" cy="${p.handL[1]}" r="8" fill="#e8b088"/><circle cx="${p.handR[0]}" cy="${p.handR[1]}" r="8" fill="#f2c49b"/>
+    <circle cx="${head[0]}" cy="${head[1]}" r="17" fill="#f2c49b"/>
+    <path d="M${head[0]-17} ${head[1]-2} a17 17 0 0 1 34 0 l0 -5 a17 13 0 0 0 -34 0 z" fill="#5b3a29"/>
+    ${equip}</svg>`;
+}
+
+/* ---------- Diagram anatomiczny przód/tył ---------- */
+function bodyDiagram(side, selectedIds, interactive){
+  const zones = side === 'front' ? PAIN_ZONES_FRONT : PAIN_ZONES_BACK;
+  const sel = new Set(selectedIds || []);
+  const detail = side === 'front'
+    ? `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
+       <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
+       <path d="M74 92 q13 10 26 2 q13 8 26 -2" fill="none" stroke="#7fb8cf" stroke-width="3"/>
+       <path d="M100 108 v44 M84 124 h32 M85 140 h30" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>`
+    : `<path d="M100 58 v104" stroke="#7fb8cf" stroke-width="3.4" stroke-linecap="round"/>
+       <path d="M66 82 q14 22 30 24 M134 82 q-14 22 -30 24" fill="none" stroke="#7fb8cf" stroke-width="3"/>
+       <path d="M72 176 q14 12 28 2 q14 10 28 -2" fill="none" stroke="#7fb8cf" stroke-width="3"/>`;
+  const dots = zones.map(([id,label,,x,y]) =>
+    `<g class="zone-dot ${sel.has(id)?'selected':''}" data-zone="${id}" ${interactive?`tabindex="0" role="button" aria-label="${esc(label)}" onclick="App.toggleZone('${id}')"`:''}>
+       <title>${esc(label)}</title><circle cx="${x}" cy="${y}" r="11"/></g>`).join('');
+  return `<svg viewBox="0 0 200 410" role="img" aria-label="Diagram anatomiczny – ${side==='front'?'przód':'tył'}">
+    <ellipse cx="100" cy="30" rx="21" ry="26" fill="#f2c49b"/>
+    <path d="M79 28 a21 25 0 0 1 42 0 l0 -8 a21 18 0 0 0 -42 0 z" fill="#5b3a29"/>
+    <rect x="90" y="50" width="20" height="18" rx="7" fill="#e8b088"/>
+    <path d="M58 74 L38 196" stroke="#e8b088" stroke-width="25" stroke-linecap="round"/>
+    <path d="M142 74 L162 196" stroke="#f2c49b" stroke-width="25" stroke-linecap="round"/>
+    <ellipse cx="35" cy="220" rx="11" ry="17" fill="#e8b088"/><ellipse cx="165" cy="220" rx="11" ry="17" fill="#f2c49b"/>
+    <path d="M60 66 Q100 52 140 66 L132 158 Q100 172 68 158 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
+    <path d="M68 156 Q100 170 132 156 L130 196 Q100 206 70 196 Z" fill="#8fcbe4"/>
+    <path d="M82 194 L85 356" stroke="#e8b088" stroke-width="31" stroke-linecap="round"/>
+    <path d="M118 194 L115 356" stroke="#f2c49b" stroke-width="31" stroke-linecap="round"/>
+    <ellipse cx="84" cy="380" rx="15" ry="9" fill="#e8b088"/><ellipse cx="116" cy="380" rx="15" ry="9" fill="#f2c49b"/>
+    ${detail}${dots}</svg>`;
+}
+function zoneChips(side, selectedIds){
+  const zones = side === 'front' ? PAIN_ZONES_FRONT : PAIN_ZONES_BACK;
+  const sel = new Set(selectedIds || []);
+  const groups = {};
+  zones.forEach((z) => { (groups[z[2]] = groups[z[2]] || []).push(z); });
+  return Object.entries(groups).map(([g, zs]) =>
+    `<h3>${esc(g)} (${side==='front'?'przód':'tył'})</h3><div class="chips">${zs.map(([id,label]) =>
+      `<button type="button" class="chip ${sel.has(id)?'selected':''}" data-chip="${id}" onclick="App.toggleZone('${id}')">${esc(label)}</button>`).join('')}</div>`).join('');
+}
+
+/* ---------- Render główny ---------- */
+function render(){
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    const v = b.dataset.nav;
+    const active = route.view === v || (v === 'clients' && route.view === 'client') || (v === 'more' && route.view === 'tests');
+    b.classList.toggle('active', active);
+  });
+  const app = document.getElementById('app');
+  if (route.view === 'dashboard') app.innerHTML = viewDashboard();
+  else if (route.view === 'clients') app.innerHTML = viewClients();
+  else if (route.view === 'client') app.innerHTML = viewClient();
+  else if (route.view === 'trainings') app.innerHTML = viewTrainings();
+  else if (route.view === 'exercises') app.innerHTML = viewExercises();
+  else if (route.view === 'tests') app.innerHTML = viewTestsGlobal();
+  else app.innerHTML = viewMore();
+}
+function weekRange(offsetWeeks=0){
+  const d = new Date(); const day = (d.getDay()+6)%7;
+  const mon = new Date(d); mon.setDate(d.getDate()-day+offsetWeeks*7); mon.setHours(0,0,0,0);
+  const sun = new Date(mon); sun.setDate(mon.getDate()+6);
+  return [mon.toISOString().slice(0,10), sun.toISOString().slice(0,10)];
+}
+function viewDashboard(){
+  const [wStart,wEnd] = weekRange();
+  const weekSessions = db.sessions.filter((s)=>s.date>=wStart && s.date<=wEnd);
+  const lastMeas = [...db.measurements].sort(byDate).slice(-1)[0];
+  const cutoff = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const vasVals = [...db.painEntries.filter((p)=>p.date>=cutoff).map((p)=>p.vas),
+                   ...db.measurements.filter((m)=>m.date>=cutoff && m.vas!==null && m.vas!==undefined).map((m)=>m.vas)]
+                   .filter((v)=>v!==null && v!==undefined);
+  const avgVas = vasVals.length ? vasVals.reduce((a,b)=>a+b,0)/vasVals.length : null;
+  const activity = [
+    ...db.measurements.map((m)=>({date:m.date,text:`Pomiar: ${clientById(m.clientId)?.name||''} – ${fmt(m.weight)} kg`})),
+    ...db.sessions.map((s)=>({date:s.date,text:`Trening ${s.status==='done'?'wykonany':'zaplanowany'}: ${clientById(s.clientId)?.name||''} – ${s.name||''}`})),
+    ...db.painEntries.map((p)=>({date:p.date,text:`Ból VAS ${fmt(p.vas,0)}/10: ${clientById(p.clientId)?.name||''}`})),
+    ...db.testEntries.map((t)=>({date:t.date,text:`Test: ${clientById(t.clientId)?.name||''} – ${TESTS.find((x)=>x.id===t.testId)?.name||''}`}))
+  ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
+  return `
+  <section class="hero"><h1>Cześć, Rafał</h1>
+    <p>Panel MedPro2.0 – podopieczni, pomiary, treningi, testy i ból w jednym miejscu. Wszystko działa offline, dane zostają na tym urządzeniu.</p>
+    <div class="actions">
+      <button class="btn" onclick="App.clientForm()">+ Podopieczny</button>
+      <button class="btn secondary" onclick="App.templateForm()">+ Trening</button>
+      <button class="btn secondary" onclick="App.go('exercises')">Biblioteka ćwiczeń</button>
+    </div></section>
+  <div class="grid2">
+    <div class="stat"><div class="num">${db.clients.length}</div><div class="lbl">Podopieczni</div></div>
+    <div class="stat"><div class="num">${weekSessions.length}</div><div class="lbl">Treningi w tym tygodniu (${weekSessions.filter((s)=>s.status==='done').length} wykonanych)</div></div>
+    <div class="stat"><div class="num">${lastMeas?fmtDate(lastMeas.date):'—'}</div><div class="lbl">Ostatni pomiar${lastMeas?' – '+esc(clientById(lastMeas.clientId)?.name||''):''}</div></div>
+    <div class="stat"><div class="num">${avgVas===null?'—':fmt(avgVas)+'/10'}</div><div class="lbl">Średni VAS (30 dni)</div></div>
+  </div>
+  ${db.clients.length===0?`<div class="card" style="margin-top:14px"><div class="title">Zacznij od pierwszego podopiecznego</div>
+    <p class="muted">Albo wczytaj dane przykładowe, żeby od razu zobaczyć wykresy, diagram bólu i raport PDF.</p>
+    <div class="actions"><button class="btn" onclick="App.clientForm()">Dodaj podopiecznego</button>
+    <button class="btn secondary" onclick="App.loadSample()">Wczytaj dane przykładowe</button></div></div>`:''}
+  <h2 class="sec">Podopieczni – szybki dostęp</h2>
+  <div class="list">${db.clients.slice(0,5).map(clientRow).join('') || '<div class="empty">Brak podopiecznych.</div>'}</div>
+  <h2 class="sec">Ostatnia aktywność</h2>
+  <div class="card">${activity.length?activity.map((a)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(a.text)}</span><span class="muted small">${fmtDate(a.date)}</span></div>`).join(''):'<span class="muted">Brak aktywności.</span>'}</div>`;
+}
+function clientRow(c){
+  const ms = clientMeasurements(c.id); const last = ms[ms.length-1];
+  const ss = clientSessions(c.id).filter((s)=>s.status==='done');
+  return `<button class="row-item" onclick="App.go('client','${c.id}','pomiary')">
+    <span class="avatar">${esc(initials(c.name))}</span>
+    <span class="grow"><span class="title">${esc(c.name)}</span><br>
+    <span class="muted small">${esc(c.goal||'Bez określonego celu')}${last?` • ${fmt(last.weight)} kg (${fmtDate(last.date)})`:''} • treningów: ${ss.length}</span></span>
+    <span aria-hidden="true">›</span></button>`;
+}
+function viewClients(){
+  return `<h1 class="page">Podopieczni</h1><p class="sub">Profile, pomiary obwodów i masy, treningi, testy, ból i raporty PDF.</p>
+  <div class="actions"><button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button></div>
+  <label for="clientSearch">Szukaj podopiecznego</label>
+  <input id="clientSearch" type="search" placeholder="Imię i nazwisko…" value="${esc(ui.clientQ)}" oninput="App.clientSearch(this.value)">
+  <div class="list" id="clientList" style="margin-top:14px">${clientListHtml()}</div>`;
+}
+function clientListHtml(){
+  const q = ui.clientQ.toLowerCase();
+  const list = db.clients.filter((c)=>c.name.toLowerCase().includes(q));
+  return list.map(clientRow).join('') || '<div class="empty">Nie znaleziono podopiecznych.</div>';
+}
+function clientForm(id){
+  const c = id ? clientById(id) : {name:'',goal:'',phone:'',notes:'',medical:''};
+  openModal(`<h2>${id?'Edytuj podopiecznego':'Nowy podopieczny'}</h2>
+  <form onsubmit="return App.saveClient(event,'${id||''}')">
+    <label>Imię i nazwisko *<input name="name" required value="${esc(c.name)}" autocomplete="name"></label>
+    <label>Cel współpracy<input name="goal" value="${esc(c.goal)}" placeholder="np. redukcja masy, powrót po urazie kolana"></label>
+    <label>Telefon (opcjonalnie)<input name="phone" type="tel" value="${esc(c.phone)}"></label>
+    <label>Przeciwwskazania / uwagi medyczne<textarea name="medical" placeholder="Urazy, choroby, leki, zalecenia lekarza…">${esc(c.medical)}</textarea></label>
+    <label>Uwagi własne<textarea name="notes">${esc(c.notes)}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz</button>
+    ${id?`<button class="btn danger" type="button" onclick="App.deleteClient('${id}')">Usuń podopiecznego</button>`:''}</div>
+  </form>`);
+}
+function saveClient(ev,id){
+  ev.preventDefault(); const f = new FormData(ev.target);
+  const data = {name:f.get('name').trim(),goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim()};
+  if (id) Object.assign(clientById(id), data);
+  else { const c = {id:uid(),createdAt:today(),reportNotes:'',...data}; db.clients.push(c); route.clientId = c.id; route.view='client'; route.tab='pomiary'; }
+  saveDb(); closeModal(); render(); toast('Zapisano podopiecznego'); return false;
+}
+function deleteClient(id){
+  const c = clientById(id);
+  if (!confirm(`Usunąć podopiecznego ${c.name} wraz z pomiarami, treningami, testami i wpisami bólu?`)) return;
+  db.clients = db.clients.filter((x)=>x.id!==id);
+  db.measurements = db.measurements.filter((x)=>x.clientId!==id);
+  db.sessions = db.sessions.filter((x)=>x.clientId!==id);
+  db.painEntries = db.painEntries.filter((x)=>x.clientId!==id);
+  db.testEntries = db.testEntries.filter((x)=>x.clientId!==id);
+  saveDb(); closeModal(); go('clients'); toast('Usunięto podopiecznego');
+}
+function viewClient(){
+  const c = clientById(route.clientId);
+  if (!c) return '<div class="empty">Nie znaleziono podopiecznego.</div>';
+  const tabs = [['pomiary','Pomiary'],['treningi','Treningi'],['testy','Testy'],['bol','Ból'],['raport','Raport']];
+  let body = '';
+  if (route.tab==='pomiary') body = tabMeasurements(c);
+  else if (route.tab==='treningi') body = tabClientTrainings(c);
+  else if (route.tab==='testy') body = tabTests(c);
+  else if (route.tab==='bol') body = tabPain(c);
+  else body = tabReport(c);
+  return `<button class="btn ghost" onclick="App.go('clients')">‹ Podopieczni</button>
+  <div class="card"><div style="display:flex;gap:13px;align-items:center">
+    <span class="avatar" style="width:58px;height:58px;font-size:1.2rem">${esc(initials(c.name))}</span>
+    <div class="grow" style="flex:1"><div class="title" style="font-size:1.25rem">${esc(c.name)}</div>
+    <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.phone?' • '+esc(c.phone):''}</div></div></div>
+    ${c.medical?`<p><span class="badge warn">Uwagi medyczne</span><br>${esc(c.medical)}</p>`:''}
+    ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}
+    <div class="actions"><button class="btn secondary small" onclick="App.clientForm('${c.id}')">Edytuj profil</button>
+    <button class="btn small" onclick="App.printReport('${c.id}')">Raport PDF</button></div></div>
+  <div class="tabs" role="tablist">${tabs.map(([id,label])=>`<button class="tab ${route.tab===id?'active':''}" onclick="App.go('client','${c.id}','${id}')">${label}</button>`).join('')}</div>
+  ${body}`;
+}
+
+/* ---------- Pomiary (bez ROM) ---------- */
+function tabMeasurements(c){
+  const ms = clientMeasurements(c.id);
+  const last = ms[ms.length-1], prev = ms[ms.length-2];
+  const chartField = MEAS_FIELDS.find(([k])=>k===ui.measChart) || MEAS_FIELDS[0];
+  const compare = last ? `<div class="card"><div class="title">Ostatni pomiar vs poprzedni</div>
+    <p class="muted small">${fmtDate(last.date)}${prev?' vs '+fmtDate(prev.date):' – brak poprzedniego pomiaru do porównania'}</p>
+    <div class="table-wrap"><table><tr><th>Parametr</th><th>Wartość</th><th>Zmiana</th></tr>
+    ${MEAS_FIELDS.map(([k,label,unit])=>`<tr><td>${label}</td><td><b>${fmt(last[k])} ${unit}</b></td><td>${prev?diffHtml(last[k],prev[k],unit,k!=='chest'&&k!=='shoulders'&&!k.startsWith('arm')&&!k.startsWith('thigh')):'—'}</td></tr>`).join('')}
+    <tr><td>VAS (ból)</td><td><b>${last.vas===null||last.vas===undefined?'—':fmt(last.vas,0)+'/10'}</b></td><td>${prev?diffHtml(last.vas,prev.vas,'',true):'—'}</td></tr>
+    </table></div></div>` : '';
+  return `<div class="actions">
+      <button class="btn" onclick="App.measurementForm('${c.id}')">+ Nowy pomiar</button>
+      <button class="btn secondary" onclick="App.printReport('${c.id}')">PDF z postępami</button></div>
+    ${compare}
+    <div class="chart"><label for="measChartSel">Wykres parametru w czasie</label>
+      <select id="measChartSel" onchange="App.setMeasChart(this.value)">
+      ${MEAS_FIELDS.map(([k,label,unit])=>`<option value="${k}" ${ui.measChart===k?'selected':''}>${label} (${unit})</option>`).join('')}</select>
+      ${lineChart(ms.map((m)=>({x:fmtDate(m.date).slice(0,5),y:m[chartField[0]]})), chartField[2])}</div>
+    ${periodSummaryHtml(c)}
+    <h2 class="sec">Historia pomiarów</h2>
+    <div class="list">${[...ms].reverse().map((m,i,arr)=>{
+      const p = ms[ms.indexOf(m)-1];
+      return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
+        <b>${fmtDate(m.date)}</b><span>${fmt(m.weight)} kg ${p?diffHtml(m.weight,p.weight,'kg',true):''}</span></div>
+        <div style="margin-top:7px">${MEAS_FIELDS.slice(1).filter(([k])=>m[k]!==null&&m[k]!==undefined).map(([k,label,unit])=>`<span class="badge">${label}: ${fmt(m[k])} ${unit}</span>`).join('')}
+        ${m.vas!==null&&m.vas!==undefined?`<span class="badge ${m.vas>=7?'bad':m.vas>=4?'warn':'good'}">VAS ${fmt(m.vas,0)}/10</span>`:''}</div>
+        ${m.notes?`<p class="muted small">${esc(m.notes)}</p>`:''}
+        <div class="actions"><button class="btn secondary small" onclick="App.measurementForm('${c.id}','${m.id}')">Edytuj</button>
+        <button class="btn danger small" onclick="App.deleteMeasurement('${m.id}')">Usuń</button></div></div>`;
+    }).join('') || '<div class="empty">Brak pomiarów. Dodaj pierwszy pomiar obwodów i masy.</div>'}</div>`;
+}
+function periodKey(date, period){
+  if (period==='year') return date.slice(0,4);
+  if (period==='month') return date.slice(0,7);
+  const d = new Date(date+'T12:00:00'); const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day);
+  return d.toISOString().slice(0,10);
+}
+function periodLabel(key, period){
+  if (period==='year') return key;
+  if (period==='month'){ const [y,m]=key.split('-'); return `${m}.${y}`; }
+  return 'tydz. od '+fmtDate(key);
+}
+function periodSummaryHtml(c){
+  const period = ui.period;
+  const buckets = {};
+  const ensure = (k)=>buckets[k]=buckets[k]||{weights:[],vas:[],meas:0,sessions:0,volume:0};
+  clientMeasurements(c.id).forEach((m)=>{ const b=ensure(periodKey(m.date,period)); b.meas++; if(m.weight!==null)b.weights.push(m.weight); if(m.vas!==null&&m.vas!==undefined)b.vas.push(m.vas); });
+  clientSessions(c.id).filter((s)=>s.status==='done').forEach((s)=>{ const b=ensure(periodKey(s.date,period)); b.sessions++; b.volume+=sessionVolume(s); });
+  clientPain(c.id).forEach((p)=>{ const b=ensure(periodKey(p.date,period)); if(p.vas!==null)b.vas.push(p.vas); });
+  const keys = Object.keys(buckets).sort();
+  const avg = (a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const rows = keys.map((k,i)=>{
+    const b=buckets[k], pb=i>0?buckets[keys[i-1]]:null;
+    const w=avg(b.weights), pw=pb?avg(pb.weights):null, v=avg(b.vas), pv=pb?avg(pb.vas):null;
+    return `<tr><td><b>${periodLabel(k,period)}</b></td><td>${w===null?'—':fmt(w)+' kg'} ${pw!==null&&w!==null?diffHtml(w,pw,'kg',true):''}</td>
+      <td>${b.sessions}</td><td>${fmt(b.volume,0)} kg</td><td>${v===null?'—':fmt(v)+'/10'} ${pv!==null&&v!==null?diffHtml(v,pv,'',true):''}</td><td>${b.meas}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="title">Podsumowania i porównanie okresów</div>
+    <div class="tabs">${[['week','Tygodniowe'],['month','Miesięczne'],['year','Roczne']].map(([k,l])=>`<button class="tab ${period===k?'active':''}" onclick="App.setPeriod('${k}')">${l}</button>`).join('')}</div>
+    ${keys.length?`<div class="table-wrap"><table><tr><th>Okres</th><th>Śr. masa</th><th>Treningi</th><th>Objętość</th><th>Śr. VAS</th><th>Pomiary</th></tr>${rows}</table></div>`
+      :'<p class="muted small">Brak danych do podsumowania.</p>'}
+    <p class="hint">Zmiana liczona względem poprzedniego okresu z danymi.</p></div>`;
+}
+function measurementForm(cid, id){
+  const m = id ? db.measurements.find((x)=>x.id===id) : {date:today(),vas:null,notes:''};
+  openModal(`<h2>${id?'Edytuj pomiar':'Nowy pomiar'}</h2><p class="muted small">Obwody w cm, masa w kg. ROM zapisuj w zakładce Testy.</p>
+  <form onsubmit="return App.saveMeasurement(event,'${cid}','${id||''}')">
+    <label>Data<input type="date" name="date" required value="${m.date||today()}"></label>
+    <div class="form-grid">${MEAS_FIELDS.map(([k,label,unit])=>`<label>${label} (${unit})<input name="${k}" type="number" step="0.1" min="0" inputmode="decimal" value="${m[k]??''}"></label>`).join('')}</div>
+    <label>VAS – ból 0–10 (opcjonalnie, pacjenci bólowi)
+      <input name="vas" type="number" min="0" max="10" step="1" inputmode="numeric" value="${m.vas??''}" placeholder="0 = brak bólu, 10 = najgorszy"></label>
+    <label>Uwagi własne<textarea name="notes" placeholder="Samopoczucie, sen, dieta, okoliczności pomiaru…">${esc(m.notes||'')}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz pomiar</button></div></form>`);
+}
+function saveMeasurement(ev,cid,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const data={clientId:cid,date:f.get('date'),notes:f.get('notes').trim(),vas:num(f.get('vas'))};
+  MEAS_FIELDS.forEach(([k])=>data[k]=num(f.get(k)));
+  if (id) Object.assign(db.measurements.find((x)=>x.id===id), data);
+  else db.measurements.push({id:uid(),...data});
+  saveDb(); closeModal(); render(); toast('Zapisano pomiar'); return false;
+}
+function deleteMeasurement(id){
+  if(!confirm('Usunąć ten pomiar?')) return;
+  db.measurements=db.measurements.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto pomiar');
+}
+
+/* ---------- Ból: diagram + VAS ---------- */
+let painFormZones = new Set();
+function tabPain(c){
+  const entries = clientPain(c.id);
+  const last = entries[entries.length-1];
+  return `<div class="actions"><button class="btn" onclick="App.painForm('${c.id}')">+ Nowy wpis bólowy</button></div>
+  <div class="card"><div class="title">Diagram anatomiczny – ostatnio zaznaczone strefy</div>
+    <div class="body-diagram">
+      <div class="body-box"><b>Przód</b>${bodyDiagram('front', last?last.zones:[], false)}</div>
+      <div class="body-box"><b>Tył</b>${bodyDiagram('back', last?last.zones:[], false)}</div>
+    </div>
+    ${last?`<p class="small">${fmtDate(last.date)} • VAS <b>${fmt(last.vas,0)}/10</b> • ${last.zones.map(zoneLabel).map(esc).join(', ')||'bez stref'}</p>`:'<p class="muted small">Brak wpisów bólowych.</p>'}
+  </div>
+  <div class="chart"><div class="title">VAS w czasie</div>
+    ${lineChart(entries.map((p)=>({x:fmtDate(p.date).slice(0,5),y:p.vas})),'/10','#c0392b')}</div>
+  <h2 class="sec">Historia bólu</h2>
+  <div class="list">${[...entries].reverse().map((p,i)=>{
+    const prev = entries[entries.indexOf(p)-1];
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
+      <b>${fmtDate(p.date)}</b><span>VAS <b>${fmt(p.vas,0)}/10</b> ${prev?diffHtml(p.vas,prev.vas,'',true):''}</span></div>
+      <div style="margin:7px 0">${p.zones.map((z)=>`<span class="badge bad">${esc(zoneLabel(z))}</span>`).join('')||'<span class="muted small">Bez zaznaczonych stref</span>'}</div>
+      ${p.character?`<p class="small"><b>Charakter:</b> ${esc(p.character)}</p>`:''}
+      ${p.notes?`<p class="muted small">${esc(p.notes)}</p>`:''}
+      <div class="actions"><button class="btn secondary small" onclick="App.painForm('${c.id}','${p.id}')">Edytuj</button>
+      <button class="btn danger small" onclick="App.deletePain('${p.id}')">Usuń</button></div></div>`;
+  }).join('') || '<div class="empty">Brak wpisów. Dodaj wpis, zaznaczając strefy na diagramie lub liście.</div>'}</div>`;
+}
+function painForm(cid,id){
+  const p = id ? db.painEntries.find((x)=>x.id===id) : {date:today(),zones:[],vas:0,character:'',notes:''};
+  painFormZones = new Set(p.zones||[]);
+  openModal(`<h2>${id?'Edytuj wpis bólowy':'Nowy wpis bólowy'}</h2>
+  <p class="muted small">Zaznacz strefy klikając diagram przód/tył albo czytelne przyciski poniżej.</p>
+  <form onsubmit="return App.savePain(event,'${cid}','${id||''}')">
+    <label>Data<input type="date" name="date" required value="${p.date||today()}"></label>
+    <div class="body-diagram">
+      <div class="body-box"><b>Przód</b><div id="painFront">${bodyDiagram('front',[...painFormZones],true)}</div></div>
+      <div class="body-box"><b>Tył</b><div id="painBack">${bodyDiagram('back',[...painFormZones],true)}</div></div>
+    </div>
+    <div id="painChips">${zoneChips('front',[...painFormZones])}${zoneChips('back',[...painFormZones])}</div>
+    <label>VAS – natężenie bólu (0–10)</label>
+    <input type="hidden" name="vas" id="painVas" value="${p.vas??0}">
+    <div class="vas-scale" role="group" aria-label="Skala VAS">${Array.from({length:11},(_,i)=>`<button type="button" data-vas="${i}" class="${Number(p.vas)===i?'selected':''}" onclick="App.setVas(${i})">${i}</button>`).join('')}</div>
+    <label>Charakter bólu
+      <select name="character">
+        ${['','Ostry','Tępy','Kłujący','Palący','Promieniujący','Sztywność','Drętwienie / mrowienie','Ból przy ruchu','Ból spoczynkowy'].map((o)=>`<option ${p.character===o?'selected':''} value="${o}">${o||'— wybierz —'}</option>`).join('')}
+      </select></label>
+    <label>Uwagi<textarea name="notes" placeholder="Co nasila / łagodzi, okoliczności, leki…">${esc(p.notes||'')}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz wpis bólowy</button></div></form>`);
+}
+function toggleZone(id){
+  if (painFormZones.has(id)) painFormZones.delete(id); else painFormZones.add(id);
+  document.querySelectorAll(`[data-zone="${id}"]`).forEach((el)=>el.classList.toggle('selected',painFormZones.has(id)));
+  document.querySelectorAll(`[data-chip="${id}"]`).forEach((el)=>el.classList.toggle('selected',painFormZones.has(id)));
+}
+function setVas(v){
+  document.getElementById('painVas').value=v;
+  document.querySelectorAll('[data-vas]').forEach((b)=>b.classList.toggle('selected',Number(b.dataset.vas)===v));
+}
+function savePain(ev,cid,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const data={clientId:cid,date:f.get('date'),zones:[...painFormZones],vas:num(f.get('vas'))??0,character:f.get('character'),notes:f.get('notes').trim()};
+  if (id) Object.assign(db.painEntries.find((x)=>x.id===id),data);
+  else db.painEntries.push({id:uid(),...data});
+  saveDb(); closeModal(); render(); toast('Zapisano wpis bólowy'); return false;
+}
+function deletePain(id){
+  if(!confirm('Usunąć wpis bólowy?')) return;
+  db.painEntries=db.painEntries.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto wpis');
+}
+
+/* ---------- Testy funkcjonalne i ROM ---------- */
+function testValueLabel(t, entry){
+  const def = TESTS.find((x)=>x.id===t);
+  if (!def) return '—';
+  if (def.sides) return `L: ${fmt(entry.left)} / P: ${fmt(entry.right)} ${def.unit}`;
+  return `${fmt(entry.left)} ${def.unit}`;
+}
+function tabTests(c){
+  const entries = clientTests(c.id);
+  const usedIds = [...new Set(entries.map((e)=>e.testId))];
+  if (!ui.testChart || !usedIds.includes(ui.testChart)) ui.testChart = usedIds[0]||'';
+  const chartEntries = entries.filter((e)=>e.testId===ui.testChart);
+  const chartDef = TESTS.find((t)=>t.id===ui.testChart);
+  return `<div class="actions"><button class="btn" onclick="App.testForm('${c.id}')">+ Nowy wynik testu</button></div>
+  <p class="sub">Testy funkcjonalne i zakresy ruchu (ROM) – osobno od pomiarów obwodów.</p>
+  ${chartDef?`<div class="chart"><label for="testChartSel">Porównanie wyników w czasie – test</label>
+    <select id="testChartSel" onchange="App.setTestChart(this.value)">
+    ${usedIds.map((id)=>{const d=TESTS.find((t)=>t.id===id);return `<option value="${id}" ${ui.testChart===id?'selected':''}>${esc(d.name)} (${esc(d.unit)})</option>`;}).join('')}</select>
+    ${lineChart(chartEntries.map((e)=>({x:fmtDate(e.date).slice(0,5),y:chartDef.sides&&e.left!==null&&e.right!==null?(e.left+e.right)/2:e.left})),chartDef.unit)}
+    ${chartDef.sides?'<p class="hint">Wykres pokazuje średnią L/P; dokładne wartości w tabeli historii.</p>':''}</div>`:''}
+  <h2 class="sec">Historia testów</h2>
+  <div class="list">${[...entries].reverse().map((e)=>{
+    const def=TESTS.find((t)=>t.id===e.testId);
+    const same=entries.filter((x)=>x.testId===e.testId);
+    const prev=same[same.indexOf(e)-1];
+    const invert = def && def.better==='lower';
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
+      <b>${esc(def?def.name:e.testId)}</b><span class="muted small">${fmtDate(e.date)}</span></div>
+      <p style="margin:7px 0"><b>${testValueLabel(e.testId,e)}</b>
+      ${prev?` <span class="muted small">vs poprzedni:</span> ${def&&def.sides?`L ${diffHtml(e.left,prev.left,def.unit,invert)} • P ${diffHtml(e.right,prev.right,def.unit,invert)}`:diffHtml(e.left,prev.left,def?def.unit:'',invert)}`:''}</p>
+      ${e.rating?`<span class="badge">${esc(e.rating)}</span>`:''}
+      ${e.notes?`<p class="muted small">${esc(e.notes)}</p>`:''}
+      <div class="actions"><button class="btn secondary small" onclick="App.testForm('${c.id}','${e.id}')">Edytuj</button>
+      <button class="btn danger small" onclick="App.deleteTest('${e.id}')">Usuń</button></div></div>`;
+  }).join('') || '<div class="empty">Brak wyników testów.</div>'}</div>
+  <h2 class="sec">Katalog testów</h2>
+  <div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span><br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`;
+}
+function testForm(cid,id){
+  const e = id ? db.testEntries.find((x)=>x.id===id) : {date:today(),testId:TESTS[0].id,left:null,right:null,rating:'',notes:''};
+  openModal(`<h2>${id?'Edytuj wynik testu':'Nowy wynik testu'}</h2>
+  <form onsubmit="return App.saveTest(event,'${cid}','${id||''}')">
+    <label>Data<input type="date" name="date" required value="${e.date||today()}"></label>
+    <label>Test<select name="testId" id="testSelect" onchange="App.testSelectChanged()">${TESTS.map((t)=>`<option value="${t.id}" ${e.testId===t.id?'selected':''}>${esc(t.name)} (${esc(t.unit)})${t.sides?' – L/P':''}</option>`).join('')}</select></label>
+    <p class="hint" id="testDesc"></p>
+    <div class="form-grid">
+      <label><span id="leftLabel">Wynik</span><input name="left" type="number" step="0.1" inputmode="decimal" value="${e.left??''}"></label>
+      <label id="rightWrap">Wynik – prawa strona<input name="right" type="number" step="0.1" inputmode="decimal" value="${e.right??''}"></label>
+    </div>
+    <label>Ocena<select name="rating">${['','Bardzo dobra','Dobra','Przeciętna','Słaba','Do poprawy / asymetria','Ból podczas testu'].map((o)=>`<option ${e.rating===o?'selected':''} value="${o}">${o||'— brak —'}</option>`).join('')}</select></label>
+    <label>Uwagi<textarea name="notes">${esc(e.notes||'')}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz wynik</button></div></form>`);
+  testSelectChanged();
+}
+function testSelectChanged(){
+  const sel=document.getElementById('testSelect'); if(!sel) return;
+  const def=TESTS.find((t)=>t.id===sel.value);
+  document.getElementById('testDesc').textContent=def?`${def.desc} Jednostka: ${def.unit}.`:'';
+  document.getElementById('leftLabel').textContent=def&&def.sides?'Wynik – lewa strona':'Wynik';
+  document.getElementById('rightWrap').style.display=def&&def.sides?'':'none';
+}
+function saveTest(ev,cid,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const def=TESTS.find((t)=>t.id===f.get('testId'));
+  const data={clientId:cid,date:f.get('date'),testId:f.get('testId'),left:num(f.get('left')),right:def&&def.sides?num(f.get('right')):null,rating:f.get('rating'),notes:f.get('notes').trim()};
+  if (id) Object.assign(db.testEntries.find((x)=>x.id===id),data);
+  else db.testEntries.push({id:uid(),...data});
+  ui.testChart=data.testId;
+  saveDb(); closeModal(); render(); toast('Zapisano wynik testu'); return false;
+}
+function deleteTest(id){
+  if(!confirm('Usunąć wynik testu?')) return;
+  db.testEntries=db.testEntries.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto wynik');
+}
+function viewTestsGlobal(){
+  return `<h1 class="page">Testy funkcjonalne i ROM</h1>
+  <p class="sub">Wybierz podopiecznego, aby dodać lub porównać wyniki testów w czasie.</p>
+  <div class="list">${db.clients.map((c)=>`<button class="row-item" onclick="App.go('client','${c.id}','testy')"><span class="avatar">${esc(initials(c.name))}</span><span class="grow"><span class="title">${esc(c.name)}</span><br><span class="muted small">Wyników testów: ${clientTests(c.id).length}</span></span><span>›</span></button>`).join('')||'<div class="empty">Najpierw dodaj podopiecznego.</div>'}</div>
+  <h2 class="sec">Katalog testów (${TESTS.length})</h2>
+  <div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span>${t.sides?'<span class="badge">L/P</span>':''}<br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`;
+}
+
+/* ---------- Treningi: szablony, przypisania, wykonanie, progresja ---------- */
+function sessionVolume(s){
+  return (s.exercises||[]).reduce((sum,e)=>sum+(Number(e.sets)||0)*(Number(e.reps)||0)*(Number(e.weight)||0),0);
+}
+function exerciseOptions(selectedId){
+  const cats=['Siłownia','Masa ciała','Kinezyterapia'];
+  return cats.map((cat)=>{
+    const list=allExercises().filter((e)=>e.category===cat);
+    return `<optgroup label="${cat}">${list.map((e)=>`<option value="${e.id}" ${e.id===selectedId?'selected':''}>${esc(e.name)} – ${esc(e.muscle)}</option>`).join('')}</optgroup>`;
+  }).join('');
+}
+function exerciseRowHtml(e={}){
+  return `<div class="exercise-row">
+    <label>Ćwiczenie<select class="ex-id">${exerciseOptions(e.exerciseId)}</select></label>
+    <div class="form-grid">
+      <label>Serie<input class="ex-sets" type="number" min="1" step="1" value="${e.sets??3}"></label>
+      <label>Powtórzenia<input class="ex-reps" type="number" min="0" step="1" value="${e.reps??10}"></label>
+      <label>Ciężar (kg)<input class="ex-weight" type="number" min="0" step="0.5" value="${e.weight??''}"></label>
+      <label>RIR / RPE<input class="ex-rir" type="text" placeholder="np. RIR 2" value="${esc(e.rir||'')}"></label>
+      <label>Przerwa (s)<input class="ex-rest" type="number" min="0" step="15" value="${e.rest??90}"></label>
+      <label>Tempo<input class="ex-tempo" type="text" placeholder="np. 3-1-1" value="${esc(e.tempo||'')}"></label>
+    </div>
+    <label>Uwagi techniczne / prewencja<input class="ex-notes" type="text" value="${esc(e.notes||'')}" placeholder="np. kolana na zewnątrz, bez bólu barku"></label>
+    <button type="button" class="btn danger small" onclick="this.closest('.exercise-row').remove()">Usuń ćwiczenie z treningu</button>
+  </div>`;
+}
+function collectExerciseRows(containerId){
+  return [...document.querySelectorAll(`#${containerId} .exercise-row`)].map((row)=>{
+    const ex=exById(row.querySelector('.ex-id').value);
+    return {exerciseId:row.querySelector('.ex-id').value,name:ex?ex.name:'Ćwiczenie',
+      sets:num(row.querySelector('.ex-sets').value)??0,reps:num(row.querySelector('.ex-reps').value)??0,
+      weight:num(row.querySelector('.ex-weight').value)??0,rir:row.querySelector('.ex-rir').value.trim(),
+      rest:num(row.querySelector('.ex-rest').value)??0,tempo:row.querySelector('.ex-tempo').value.trim(),
+      notes:row.querySelector('.ex-notes').value.trim()};
+  });
+}
+function templateCard(t){
+  return `<div class="card"><div class="title">${esc(t.name)}</div>
+    <p class="muted small">${esc(t.description||'')} • ćwiczeń: ${t.exercises.length}</p>
+    <div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>`).join('')}</div>
+    <div class="actions">
+      <button class="btn small" onclick="App.assignForm('${t.id}')">Przypisz podopiecznym</button>
+      <button class="btn secondary small" onclick="App.templateForm('${t.id}')">Edytuj</button>
+      <button class="btn danger small" onclick="App.deleteTemplate('${t.id}')">Usuń</button></div></div>`;
+}
+function sessionCard(s, showClient){
+  const c=clientById(s.clientId);
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
+    <b>${esc(s.name||'Trening')}</b><span class="badge ${s.status==='done'?'good':'warn'}">${s.status==='done'?'Wykonany':'Zaplanowany'}</span></div>
+    <p class="muted small">${fmtDate(s.date)}${showClient&&c?' • '+esc(c.name):''} • objętość: ${fmt(sessionVolume(s),0)} kg</p>
+    <div>${(s.exercises||[]).map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>`).join('')}</div>
+    ${s.notes?`<p class="muted small">${esc(s.notes)}</p>`:''}
+    <div class="actions">
+      ${s.status!=='done'?`<button class="btn small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Zarejestruj wykonanie</button>`:''}
+      <button class="btn secondary small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Edytuj</button>
+      <button class="btn danger small" onclick="App.deleteSession('${s.id}')">Usuń</button></div></div>`;
+}
+function progressionHtml(clientId){
+  const sessions=(clientId?clientSessions(clientId):[...db.sessions].sort(byDate)).filter((s)=>s.status==='done');
+  const used=[...new Map(sessions.flatMap((s)=>s.exercises||[]).map((e)=>[e.exerciseId,e.name])).entries()];
+  if(!used.length) return `<div class="card"><div class="title">Progresja ciężaru</div><p class="muted small">Brak wykonanych treningów – progresja pojawi się po zarejestrowaniu treningu.</p></div>`;
+  if(!ui.progExercise || !used.some(([id])=>id===ui.progExercise)) ui.progExercise=used[0][0];
+  const points=[]; let maxWeight=0,maxVolume=0,best1rm=0;
+  sessions.forEach((s)=>{
+    const exs=(s.exercises||[]).filter((e)=>e.exerciseId===ui.progExercise);
+    if(!exs.length) return;
+    const mw=Math.max(...exs.map((e)=>Number(e.weight)||0));
+    const vol=exs.reduce((a,e)=>a+(e.sets||0)*(e.reps||0)*(e.weight||0),0);
+    const rm=Math.max(...exs.map((e)=>(Number(e.weight)||0)*(1+(Number(e.reps)||0)/30)));
+    maxWeight=Math.max(maxWeight,mw); maxVolume=Math.max(maxVolume,vol); best1rm=Math.max(best1rm,rm);
+    points.push({x:fmtDate(s.date).slice(0,5),y:mw});
+  });
+  return `<div class="card"><div class="title">Progresja ciężaru</div>
+    <label>Ćwiczenie<select onchange="App.setProgExercise(this.value)">
+    ${used.map(([id,name])=>`<option value="${id}" ${ui.progExercise===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label>
+    <div class="grid3" style="margin:12px 0">
+      <div class="stat"><div class="num">${fmt(maxWeight)} kg</div><div class="lbl">Maks. ciężar</div></div>
+      <div class="stat"><div class="num">${fmt(maxVolume,0)} kg</div><div class="lbl">Maks. objętość / trening</div></div>
+      <div class="stat"><div class="num">${fmt(best1rm)} kg</div><div class="lbl">Szacunkowe 1RM (Epley)</div></div>
+    </div>${lineChart(points,'kg')}</div>`;
+}
+function viewTrainings(){
+  const upcoming=[...db.sessions].sort(byDate).filter((s)=>s.status!=='done');
+  const recent=[...db.sessions].sort(byDate).reverse().slice(0,10);
+  return `<h1 class="page">Treningi</h1>
+  <p class="sub">Twórz szablony z wieloma ćwiczeniami, przypisuj je podopiecznym na konkretną datę i rejestruj wykonanie z rzeczywistym ciężarem.</p>
+  <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
+  <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
+  ${progressionHtml(null)}
+  <h2 class="sec">Szablony treningów</h2>
+  <div class="list">${db.templates.map(templateCard).join('')||'<div class="empty">Brak szablonów. Utwórz pierwszy trening z biblioteki ćwiczeń.</div>'}</div>
+  <h2 class="sec">Zaplanowane</h2>
+  <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||'<div class="empty">Brak zaplanowanych treningów.</div>'}</div>
+  <h2 class="sec">Ostatnie treningi</h2>
+  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||'<div class="empty">Brak treningów.</div>'}</div>`;
+}
+function tabClientTrainings(c){
+  const sessions=clientSessions(c.id);
+  return `<div class="actions">
+      <button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>
+      <button class="btn secondary" onclick="App.go('trainings')">Szablony treningów</button></div>
+    ${progressionHtml(c.id)}
+    <h2 class="sec">Historia i plan treningów</h2>
+    <div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false)).join('')||'<div class="empty">Brak treningów tego podopiecznego.</div>'}</div>`;
+}
+function templateForm(id, presetExerciseId){
+  const t=id?db.templates.find((x)=>x.id===id):{name:'',description:'',exercises:presetExerciseId?[{exerciseId:presetExerciseId,sets:3,reps:10}]:[{}]};
+  openModal(`<h2>${id?'Edytuj szablon treningu':'Nowy szablon treningu'}</h2>
+  <form onsubmit="return App.saveTemplate(event,'${id||''}')">
+    <label>Nazwa treningu *<input name="name" required value="${esc(t.name)}" placeholder="np. FBW A – siła + kinezyterapia kolana"></label>
+    <label>Opis<input name="description" value="${esc(t.description||'')}"></label>
+    <h3>Ćwiczenia</h3><div id="tplExercises">${t.exercises.map(exerciseRowHtml).join('')}</div>
+    <button type="button" class="btn secondary" onclick="App.addExerciseRow('tplExercises')">+ Dodaj kolejne ćwiczenie</button>
+    <div class="actions"><button class="btn" type="submit">Zapisz szablon</button></div></form>`);
+}
+function saveTemplate(ev,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const data={name:f.get('name').trim(),description:f.get('description').trim(),exercises:collectExerciseRows('tplExercises')};
+  if(!data.exercises.length){ toast('Dodaj co najmniej jedno ćwiczenie'); return false; }
+  if(id) Object.assign(db.templates.find((x)=>x.id===id),data);
+  else db.templates.push({id:uid(),...data});
+  saveDb(); closeModal(); if(route.view!=='trainings') route.view='trainings'; render(); toast('Zapisano szablon treningu'); return false;
+}
+function deleteTemplate(id){
+  if(!confirm('Usunąć szablon treningu? Zapisane treningi podopiecznych zostaną.')) return;
+  db.templates=db.templates.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto szablon');
+}
+function assignForm(templateId){
+  const t=db.templates.find((x)=>x.id===templateId);
+  if(!db.clients.length){ toast('Najpierw dodaj podopiecznego'); return; }
+  openModal(`<h2>Przypisz trening: ${esc(t.name)}</h2>
+  <form onsubmit="return App.assignTemplate(event,'${templateId}')">
+    <label>Data treningu<input type="date" name="date" required value="${today()}"></label>
+    <h3>Podopieczni</h3>
+    ${db.clients.map((c)=>`<label class="checkline"><input type="checkbox" name="client" value="${c.id}"> ${esc(c.name)}</label>`).join('')}
+    <div class="actions"><button class="btn" type="submit">Przypisz jako zaplanowany</button></div></form>`);
+}
+function assignTemplate(ev,templateId){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const t=db.templates.find((x)=>x.id===templateId);
+  const ids=f.getAll('client');
+  if(!ids.length){ toast('Wybierz co najmniej jednego podopiecznego'); return false; }
+  ids.forEach((cid)=>db.sessions.push({id:uid(),clientId:cid,templateId,date:f.get('date'),name:t.name,status:'planned',
+    exercises:JSON.parse(JSON.stringify(t.exercises)),notes:''}));
+  saveDb(); closeModal(); render(); toast(`Przypisano trening do ${ids.length} os.`); return false;
+}
+function sessionForm(cid,id){
+  const s=id?db.sessions.find((x)=>x.id===id):{clientId:cid||'',date:today(),name:'',status:'done',exercises:[{}],notes:''};
+  openModal(`<h2>${id?'Edytuj / zarejestruj trening':'Zarejestruj trening'}</h2>
+  <p class="muted small">Wpisz rzeczywisty ciężar i powtórzenia – na tej podstawie liczy się progresja.</p>
+  <form onsubmit="return App.saveSession(event,'${id||''}')">
+    <label>Podopieczny<select name="clientId" required>
+      <option value="">— wybierz —</option>
+      ${db.clients.map((c)=>`<option value="${c.id}" ${s.clientId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <div class="form-grid">
+      <label>Data<input type="date" name="date" required value="${s.date||today()}"></label>
+      <label>Status<select name="status">
+        <option value="done" ${s.status==='done'?'selected':''}>Wykonany</option>
+        <option value="planned" ${s.status==='planned'?'selected':''}>Zaplanowany</option></select></label>
+    </div>
+    <label>Nazwa treningu<input name="name" value="${esc(s.name||'')}" placeholder="np. FBW A"></label>
+    <h3>Ćwiczenia</h3><div id="sesExercises">${(s.exercises&&s.exercises.length?s.exercises:[{}]).map(exerciseRowHtml).join('')}</div>
+    <button type="button" class="btn secondary" onclick="App.addExerciseRow('sesExercises')">+ Dodaj kolejne ćwiczenie</button>
+    <label>Uwagi po treningu<textarea name="notes" placeholder="Samopoczucie, ból, technika…">${esc(s.notes||'')}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz trening</button></div></form>`);
+}
+function saveSession(ev,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const data={clientId:f.get('clientId'),date:f.get('date'),status:f.get('status'),name:f.get('name').trim()||'Trening',
+    exercises:collectExerciseRows('sesExercises'),notes:f.get('notes').trim()};
+  if(id) Object.assign(db.sessions.find((x)=>x.id===id),data);
+  else db.sessions.push({id:uid(),templateId:null,...data});
+  saveDb(); closeModal(); render(); toast('Zapisano trening'); return false;
+}
+function deleteSession(id){
+  if(!confirm('Usunąć ten trening?')) return;
+  db.sessions=db.sessions.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto trening');
+}
+
+/* ---------- Biblioteka ćwiczeń ---------- */
+function exerciseCard(e){
+  return `<button class="ex-card" onclick="App.exerciseDetail('${e.id}')">
+    <span class="ex-thumb">${exerciseIllustration(e)}</span>
+    <span class="grow" style="flex:1;min-width:0"><span class="title">${esc(e.name)}</span><br>
+    <span class="badge">${esc(e.category)}</span><span class="badge">${esc(e.muscle)}</span><span class="badge">${esc(e.equipment)}</span><span class="badge">${esc(e.level)}</span>
+    ${e.custom?'<span class="badge good">Własne</span>':''}</span><span aria-hidden="true">›</span></button>`;
+}
+function exerciseListHtml(){
+  const q=ui.exQ.toLowerCase();
+  let list=allExercises().filter((e)=>
+    (!q || (e.name+' '+e.muscle+' '+e.equipment+' '+e.category).toLowerCase().includes(q)) &&
+    (!ui.exCat || e.category===ui.exCat) &&
+    (!ui.exMuscle || e.muscle===ui.exMuscle) &&
+    (!ui.exEquip || e.equipment===ui.exEquip));
+  if(!list.length) return '<div class="empty">Brak ćwiczeń dla wybranych filtrów.</div>';
+  let html=`<p class="muted small">Znaleziono: ${list.length}</p>`;
+  ['Siłownia','Masa ciała','Kinezyterapia'].forEach((cat)=>{
+    const inCat=list.filter((e)=>e.category===cat);
+    if(!inCat.length) return;
+    html+=`<h2 class="sec">${cat} (${inCat.length})</h2>`;
+    const muscles=[...new Set(inCat.map((e)=>e.muscle))];
+    muscles.forEach((m)=>{
+      html+=`<h3>${esc(m)}</h3><div class="list">${inCat.filter((e)=>e.muscle===m).map(exerciseCard).join('')}</div>`;
+    });
+  });
+  const other=list.filter((e)=>!['Siłownia','Masa ciała','Kinezyterapia'].includes(e.category));
+  if(other.length) html+=`<h2 class="sec">Inne (${other.length})</h2><div class="list">${other.map(exerciseCard).join('')}</div>`;
+  return html;
+}
+function viewExercises(){
+  const muscles=[...new Set(allExercises().map((e)=>e.muscle))].sort((a,b)=>a.localeCompare(b,'pl'));
+  const equips=[...new Set(allExercises().map((e)=>e.equipment))].sort((a,b)=>a.localeCompare(b,'pl'));
+  const counts=['Siłownia','Masa ciała','Kinezyterapia'].map((cat)=>`${cat}: ${allExercises().filter((e)=>e.category===cat).length}`).join(' • ');
+  return `<h1 class="page">Biblioteka ćwiczeń</h1>
+  <p class="sub">${counts}. Każde ćwiczenie ma technikę, prewencję urazów, typowe błędy i link wideo (online).</p>
+  <div class="actions"><button class="btn" onclick="App.customExerciseForm()">+ Własne ćwiczenie / wersja</button></div>
+  <div class="searchbar">
+    <label for="exSearch">Szukaj ćwiczenia</label>
+    <input id="exSearch" type="search" placeholder="np. przysiad, bark, guma…" value="${esc(ui.exQ)}" oninput="App.exSearch(this.value)">
+    <div class="filters">
+      <label>Kategoria<select onchange="App.setExFilter('exCat',this.value)">
+        <option value="">Wszystkie</option>${['Siłownia','Masa ciała','Kinezyterapia'].map((c)=>`<option ${ui.exCat===c?'selected':''}>${c}</option>`).join('')}</select></label>
+      <label>Grupa mięśniowa<select onchange="App.setExFilter('exMuscle',this.value)">
+        <option value="">Wszystkie</option>${muscles.map((m)=>`<option ${ui.exMuscle===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
+      <label>Sprzęt<select onchange="App.setExFilter('exEquip',this.value)">
+        <option value="">Wszystkie</option>${equips.map((m)=>`<option ${ui.exEquip===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
+      <label>&nbsp;<button class="btn secondary block" onclick="App.clearExFilters()">Wyczyść filtry</button></label>
+    </div>
+  </div>
+  <div id="exerciseList">${exerciseListHtml()}</div>`;
+}
+function exerciseDetail(id){
+  const e=exById(id); if(!e) return;
+  openModal(`<h2>${esc(e.name)}</h2>
+    <div class="ex-hero">${exerciseIllustration(e)}</div>
+    <div><span class="badge">${esc(e.category)}</span><span class="badge">Grupa: ${esc(e.muscle)}</span>
+    <span class="badge">Sprzęt: ${esc(e.equipment)}</span><span class="badge">Poziom: ${esc(e.level)}</span></div>
+    <h3>Technika</h3><p>${esc(e.technique)}</p>
+    <h3>Prewencja urazów</h3><p>${esc(e.prevention)}</p>
+    <h3>Typowe błędy</h3><p>${esc(e.mistakes)}</p>
+    ${e.annotation?`<h3>Moje adnotacje</h3><p>${esc(e.annotation)}</p>`:''}
+    <div class="actions">
+      <a class="btn secondary" href="${esc(e.video)}" target="_blank" rel="noopener">Wideo (YouTube, online)</a>
+      <button class="btn" onclick="App.templateForm('', '${e.id}')">Dodaj do nowego treningu</button>
+      <button class="btn secondary" onclick="App.customExerciseForm('', '${e.id}')">Utwórz własną wersję</button>
+      ${e.custom?`<button class="btn secondary" onclick="App.customExerciseForm('${e.id}')">Edytuj</button>
+      <button class="btn danger" onclick="App.deleteCustomExercise('${e.id}')">Usuń</button>`:''}
+    </div>`);
+}
+function customExerciseForm(id, cloneId){
+  const base=id?exById(id):(cloneId?exById(cloneId):null);
+  const e=base?{...base,name:id?base.name:base.name+' – moja wersja'}:
+    {name:'',category:'Kinezyterapia',muscle:'',equipment:'Masa ciała',level:'Początkujący',pattern:'mobility',technique:'',prevention:'',mistakes:'',annotation:'',video:'',imageUrl:''};
+  openModal(`<h2>${id?'Edytuj własne ćwiczenie':'Własne ćwiczenie / wersja'}</h2>
+  <form onsubmit="return App.saveCustomExercise(event,'${id||''}')">
+    <label>Nazwa *<input name="name" required value="${esc(e.name)}"></label>
+    <div class="form-grid">
+      <label>Kategoria<select name="category">${['Siłownia','Masa ciała','Kinezyterapia'].map((c)=>`<option ${e.category===c?'selected':''}>${c}</option>`).join('')}</select></label>
+      <label>Grupa mięśniowa<input name="muscle" required value="${esc(e.muscle)}" placeholder="np. Pośladki"></label>
+      <label>Sprzęt<input name="equipment" value="${esc(e.equipment)}"></label>
+      <label>Poziom<select name="level">${['Początkujący','Średni','Zaawansowany'].map((c)=>`<option ${e.level===c?'selected':''}>${c}</option>`).join('')}</select></label>
+      <label>Wzorzec ruchu (ilustracja)<select name="pattern">${Object.keys(POSES).map((p)=>`<option value="${p}" ${e.pattern===p?'selected':''}>${p}</option>`).join('')}</select></label>
+    </div>
+    <label>Opis techniki<textarea name="technique">${esc(e.technique)}</textarea></label>
+    <label>Prewencja urazów<textarea name="prevention">${esc(e.prevention)}</textarea></label>
+    <label>Typowe błędy<textarea name="mistakes">${esc(e.mistakes)}</textarea></label>
+    <label>Moje adnotacje techniczne<textarea name="annotation" placeholder="Wskazówki dla konkretnych podopiecznych, regresje/progresje…">${esc(e.annotation||'')}</textarea></label>
+    <label>Link wideo (opcjonalnie)<input name="video" type="url" value="${esc(e.video||'')}" placeholder="https://…"></label>
+    <label>Link do własnego obrazu (opcjonalnie, online)<input name="imageUrl" type="url" value="${esc(e.imageUrl||'')}" placeholder="https://…"></label>
+    <div class="actions"><button class="btn" type="submit">Zapisz ćwiczenie</button></div></form>`);
+}
+function saveCustomExercise(ev,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const name=f.get('name').trim();
+  const data={name,category:f.get('category'),muscle:f.get('muscle').trim(),equipment:f.get('equipment').trim()||'Masa ciała',
+    level:f.get('level'),pattern:f.get('pattern'),technique:f.get('technique').trim(),prevention:f.get('prevention').trim(),
+    mistakes:f.get('mistakes').trim(),annotation:f.get('annotation').trim(),
+    video:f.get('video').trim()||('https://www.youtube.com/results?search_query='+encodeURIComponent(name+' technika')),
+    imageUrl:f.get('imageUrl').trim(),custom:true};
+  if(id) Object.assign(db.customExercises.find((x)=>x.id===id),data);
+  else db.customExercises.push({id:'custom-'+uid(),...data});
+  saveDb(); closeModal(); render(); toast('Zapisano ćwiczenie'); return false;
+}
+function deleteCustomExercise(id){
+  if(!confirm('Usunąć własne ćwiczenie?')) return;
+  db.customExercises=db.customExercises.filter((x)=>x.id!==id); saveDb(); closeModal(); render(); toast('Usunięto ćwiczenie');
+}
+
+/* ---------- Raport PDF (drukowanie) ---------- */
+const REP_ICONS={
+  scale:'<svg class="icon" viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm7 3a3.5 3.5 0 0 0-3.5 3.5h7A3.5 3.5 0 0 0 12 6z"/></svg>',
+  ruler:'<svg class="icon" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21H3v-4zm4.5-1.5 1.8 1.8M10.5 12.5l1.8 1.8M13.5 9.5l1.8 1.8"/></svg>',
+  pulse:'<svg class="icon" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5" fill="none" stroke="#0b7fab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  dumbbell:'<svg class="icon" viewBox="0 0 24 24"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11" stroke="#0b7fab" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>'
+};
+function reportHtml(c){
+  const ms=clientMeasurements(c.id), first=ms[0], last=ms[ms.length-1];
+  const pain=clientPain(c.id), lastPain=pain[pain.length-1], firstPain=pain[0];
+  const sessions=clientSessions(c.id).filter((s)=>s.status==='done');
+  const tests=clientTests(c.id);
+  const latestTests={}; tests.forEach((t)=>latestTests[t.testId]=t);
+  const progMap={};
+  sessions.forEach((s)=>(s.exercises||[]).forEach((e)=>{
+    const w=Number(e.weight)||0; if(!w) return;
+    if(!progMap[e.exerciseId]) progMap[e.exerciseId]={name:e.name,first:w,last:w,max:w};
+    progMap[e.exerciseId].last=w; progMap[e.exerciseId].max=Math.max(progMap[e.exerciseId].max,w);
+  }));
+  const change=(k)=>first&&last&&first!==last?diffHtml(last[k],first[k],'',k==='weight'||k==='waist'||k==='belt'||k==='hips'): '—';
+  return `<div class="report">
+    <div class="rep-head"><div><h1>MedPro2.0</h1><div class="muted">Raport postępów podopiecznego</div></div>
+      <div style="text-align:right"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.goal||'')}</span><br>
+      <span class="muted small">Wygenerowano: ${fmtDate(today())}${first&&last?` • okres: ${fmtDate(first.date)} – ${fmtDate(last.date)}`:''}</span></div></div>
+    <div class="rep-grid">
+      <div class="rep-stat">${REP_ICONS.scale}<b>${last?fmt(last.weight)+' kg':'—'}</b>Masa ciała ${change('weight')}</div>
+      <div class="rep-stat">${REP_ICONS.ruler}<b>${last?fmt(last.waist)+' cm':'—'}</b>Talia ${change('waist')}</div>
+      <div class="rep-stat">${REP_ICONS.pulse}<b>${lastPain?fmt(lastPain.vas,0)+'/10':'—'}</b>Ból VAS ${firstPain&&lastPain&&firstPain!==lastPain?diffHtml(lastPain.vas,firstPain.vas,'',true):''}</div>
+      <div class="rep-stat">${REP_ICONS.dumbbell}<b>${sessions.length}</b>Wykonanych treningów</div>
+    </div>
+    <h3>Masa ciała w czasie</h3>
+    <div class="chart">${lineChart(ms.map((m)=>({x:fmtDate(m.date).slice(0,5),y:m.weight})),'kg')}</div>
+    <h3>Pomiary i zmiany obwodów</h3>
+    ${last?`<div class="table-wrap"><table><tr><th>Parametr</th><th>Początek</th><th>Aktualnie</th><th>Zmiana</th></tr>
+      ${MEAS_FIELDS.map(([k,label,unit])=>`<tr><td>${label}</td><td>${first?fmt(first[k]):'—'} ${unit}</td><td><b>${fmt(last[k])} ${unit}</b></td><td>${change(k)}</td></tr>`).join('')}
+      </table></div>`:'<p>Brak pomiarów.</p>'}
+    <h3>Diagram anatomiczny – strefy bólu i zmiany obwodów</h3>
+    <div class="body-diagram">
+      <div class="body-box"><b>Przód</b>${bodyDiagram('front',lastPain?lastPain.zones:[],false)}</div>
+      <div class="body-box"><b>Tył</b>${bodyDiagram('back',lastPain?lastPain.zones:[],false)}</div>
+    </div>
+    <p class="small">${lastPain?`Ostatni wpis bólowy (${fmtDate(lastPain.date)}): VAS ${fmt(lastPain.vas,0)}/10 – ${lastPain.zones.map(zoneLabel).map(esc).join(', ')||'bez stref'}.`:'Brak wpisów bólowych.'}
+    ${first&&last&&first!==last?` Zmiany obwodów: klatka ${change('chest')}, talia ${change('waist')}, biodra ${change('hips')}, udo L ${change('thighL')}, ramię L ${change('armL')} (cm).`:''}</p>
+    <h3>Progresja ciężarów</h3>
+    ${Object.values(progMap).length?`<div class="table-wrap"><table><tr><th>Ćwiczenie</th><th>Początek</th><th>Aktualnie</th><th>Maks.</th><th>Zmiana</th></tr>
+      ${Object.values(progMap).map((p)=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.first)} kg</td><td><b>${fmt(p.last)} kg</b></td><td>${fmt(p.max)} kg</td><td>${diffHtml(p.last,p.first,'kg')}</td></tr>`).join('')}</table></div>`:'<p>Brak danych treningowych z ciężarem.</p>'}
+    <h3>Najnowsze wyniki testów</h3>
+    ${Object.values(latestTests).length?`<div class="table-wrap"><table><tr><th>Test</th><th>Wynik</th><th>Data</th></tr>
+      ${Object.values(latestTests).map((t)=>{const d=TESTS.find((x)=>x.id===t.testId);return `<tr><td>${esc(d?d.name:t.testId)}</td><td><b>${testValueLabel(t.testId,t)}</b></td><td>${fmtDate(t.date)}</td></tr>`;}).join('')}</table></div>`:'<p>Brak wyników testów.</p>'}
+    <h3>Wnioski i uwagi trenera</h3>
+    <p>${esc(c.reportNotes||'—')}</p>
+    <p class="muted small">Raport wygenerowany w MedPro2.0. Dokument ma charakter informacyjny i nie zastępuje konsultacji lekarskiej/fizjoterapeutycznej.</p>
+  </div>`;
+}
+function tabReport(c){
+  return `<div class="actions"><button class="btn" onclick="App.printReport('${c.id}')">Pobierz / drukuj PDF</button></div>
+  <p class="sub">Podgląd raportu. Po kliknięciu wybierz „Zapisz jako PDF” w oknie drukowania telefonu/przeglądarki.</p>
+  <div class="card"><label for="reportNotes">Wnioski i uwagi do raportu</label>
+    <textarea id="reportNotes" placeholder="Podsumowanie okresu, zalecenia, plan na kolejne tygodnie…">${esc(c.reportNotes||'')}</textarea>
+    <div class="actions"><button class="btn secondary" onclick="App.saveReportNotes('${c.id}')">Zapisz wnioski</button></div></div>
+  <div class="card">${reportHtml(c)}</div>`;
+}
+function printReport(cid){
+  const c=clientById(cid); if(!c) return;
+  document.getElementById('printArea').innerHTML=reportHtml(c);
+  setTimeout(()=>window.print(),60);
+}
+function saveReportNotes(cid){
+  clientById(cid).reportNotes=document.getElementById('reportNotes').value.trim();
+  saveDb(); render(); toast('Zapisano wnioski do raportu');
+}
+
+/* ---------- Więcej / ustawienia / dane ---------- */
+function viewMore(){
+  return `<h1 class="page">Więcej</h1><p class="sub">Testy, dane, backup i informacje o aplikacji.</p>
+  <div class="list">
+    <button class="row-item" onclick="App.go('tests')"><span class="grow"><span class="title">Testy funkcjonalne i ROM</span><br><span class="muted small">Katalog ${TESTS.length} testów, wyniki L/P, porównania w czasie</span></span><span>›</span></button>
+    <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
+  </div>
+  <h2 class="sec">Dane i backup</h2>
+  <div class="card">
+    <p class="muted small">Dane zapisują się lokalnie na urządzeniu (localStorage) i działają offline. Regularnie eksportuj kopię JSON.</p>
+    <div class="actions">
+      <button class="btn" onclick="App.exportData()">Eksportuj backup JSON</button>
+      <label class="btn secondary" style="margin:0">Importuj JSON<input type="file" accept="application/json,.json" hidden onchange="App.importData(event)"></label>
+    </div>
+    <div class="actions">
+      <button class="btn secondary" onclick="App.loadSample()">Wczytaj dane przykładowe</button>
+      <button class="btn danger" onclick="App.clearData()">Wyczyść dane</button>
+    </div>
+    <dl class="kv">
+      <dt>Podopieczni</dt><dd>${db.clients.length}</dd>
+      <dt>Pomiary</dt><dd>${db.measurements.length}</dd>
+      <dt>Treningi (sesje)</dt><dd>${db.sessions.length}</dd>
+      <dt>Szablony treningów</dt><dd>${db.templates.length}</dd>
+      <dt>Wyniki testów</dt><dd>${db.testEntries.length}</dd>
+      <dt>Wpisy bólowe</dt><dd>${db.painEntries.length}</dd>
+      <dt>Własne ćwiczenia</dt><dd>${db.customExercises.length}</dd>
+    </dl>
+  </div>
+  <h2 class="sec">Instalacja na telefonie i offline</h2>
+  <div class="card"><p>1. Otwórz aplikację w przeglądarce telefonu (przez lokalny serwer lub hosting HTTPS).</p>
+  <p>2. Wybierz „Dodaj do ekranu głównego” / „Zainstaluj aplikację”.</p>
+  <p>3. Po pierwszym wczytaniu aplikacja działa offline (service worker). Linki wideo do YouTube wymagają internetu.</p>
+  <p class="muted small">MedPro2.0 jest aplikacją wyłącznie dla trenera. Nie wysyła danych na żaden serwer.</p></div>`;
+}
+function exportData(){
+  const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`medpro2-backup-${today()}.json`;
+  a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Pobrano backup JSON');
+}
+function importData(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  file.text().then((text)=>{
+    const data=JSON.parse(text);
+    if(!data || !Array.isArray(data.clients)) throw new Error('bad');
+    if(!confirm('Import zastąpi obecne dane. Kontynuować?')) return;
+    db=Object.assign(emptyDb(),data); saveDb(); go('dashboard'); toast('Zaimportowano dane');
+  }).catch(()=>toast('Nie udało się wczytać pliku JSON'));
+}
+function clearData(){
+  if(!confirm('Wyczyścić wszystkie dane MedPro2.0 z tego urządzenia? Tej operacji nie można cofnąć bez backupu JSON.')) return;
+  db=emptyDb(); saveDb(); go('dashboard'); toast('Wyczyszczono dane');
+}
+function loadSample(){
+  if(db.clients.length && !confirm('Dodać dane przykładowe do obecnych danych?')) return;
+  const d=(offset)=>{const x=new Date();x.setDate(x.getDate()-offset);return x.toISOString().slice(0,10);};
+  const anna={id:uid(),name:'Anna Przykładowa',goal:'Redukcja masy i wzmocnienie kolana',phone:'',medical:'Ból kolana prawego przy schodzeniu ze schodów.',notes:'Trening 2× w tygodniu.',reportNotes:'Dobra systematyczność. Masa i talia spadają, ból kolana maleje. Kontynuujemy progresję przysiadów i step-down.',createdAt:d(90)};
+  const marek={id:uid(),name:'Marek Przykładowy',goal:'Budowa siły i masy mięśniowej',phone:'',medical:'',notes:'',reportNotes:'Siła rośnie, masa stabilnie w górę. Pilnować techniki martwego ciągu.',createdAt:d(90)};
+  db.clients.push(anna,marek);
+  [[84,78.4,88,76,102,58,56,36,35.5,32,31.5,6],[56,77.1,87,74,100,57.5,55.5,35.8,35.4,32.2,31.8,5],
+   [28,75.8,86.5,72,99,57,55,35.6,35.3,32.4,32,4],[2,74.6,86,70.5,98,56.5,54.8,35.4,35.2,32.6,32.3,3]]
+   .forEach(([off,w,ch,wa,hip,thL,thR,calf,calfR,arm,armR,vas])=>db.measurements.push({id:uid(),clientId:anna.id,date:d(off),
+     weight:w,neck:34,shoulders:104,chest:ch,waist:wa,belt:wa+3,hips:hip,thighL:thL,thighR:thR,calfL:calf,calfR:calfR,armL:arm,armR:armR,forearmL:24,forearmR:24,vas,notes:''}));
+  [[84,82.0,102,86,98,58,58,38,38,34,34,null],[42,83.4,104,87,99,59,59,38.5,38.5,35,35,null],[3,84.7,106,88,100,60,60,39,39,35.6,35.6,null]]
+   .forEach(([off,w,ch,wa,hip,thL,thR,calf,calfR,arm,armR,vas])=>db.measurements.push({id:uid(),clientId:marek.id,date:d(off),
+     weight:w,neck:39,shoulders:118,chest:ch,waist:wa,belt:wa+2,hips:hip,thighL:thL,thighR:thR,calfL:calf,calfR:calfR,armL:arm,armR:armR,forearmL:29,forearmR:29,vas,notes:''}));
+  db.painEntries.push(
+    {id:uid(),clientId:anna.id,date:d(70),zones:['kolanoP','udoPrzodP'],vas:6,character:'Ból przy ruchu',notes:'Schody w dół.'},
+    {id:uid(),clientId:anna.id,date:d(35),zones:['kolanoP'],vas:4,character:'Ból przy ruchu',notes:'Lepiej po wzmacnianiu czworogłowego.'},
+    {id:uid(),clientId:anna.id,date:d(4),zones:['kolanoP'],vas:2,character:'Sztywność',notes:'Tylko po dłuższym siedzeniu.'});
+  db.testEntries.push(
+    {id:uid(),clientId:anna.id,date:d(80),testId:'kneeWall',left:11,right:7,rating:'Do poprawy / asymetria',notes:''},
+    {id:uid(),clientId:anna.id,date:d(5),testId:'kneeWall',left:12,right:10.5,rating:'Dobra',notes:''},
+    {id:uid(),clientId:anna.id,date:d(80),testId:'stanie1noga',left:28,right:14,rating:'',notes:''},
+    {id:uid(),clientId:anna.id,date:d(5),testId:'stanie1noga',left:42,right:35,rating:'Dobra',notes:''},
+    {id:uid(),clientId:marek.id,date:d(80),testId:'pompki',left:22,right:null,rating:'',notes:''},
+    {id:uid(),clientId:marek.id,date:d(5),testId:'pompki',left:34,right:null,rating:'Bardzo dobra',notes:''});
+  const squat=exById('gym-087')||allExercises()[0];
+  const goblet=allExercises().find((e)=>e.name.includes('Goblet'))||squat;
+  const bench=allExercises().find((e)=>e.name.includes('Wyciskanie sztangi na ławce'))||squat;
+  const dead=allExercises().find((e)=>e.name==='Martwy ciąg klasyczny')||squat;
+  const stepDown=allExercises().find((e)=>e.name.includes('Step-down'))||goblet;
+  const tpl={id:uid(),name:'FBW A – siła + kolano',description:'Przykładowy szablon',
+    exercises:[{exerciseId:goblet.id,name:goblet.name,sets:3,reps:10,weight:16,rir:'RIR 2',rest:90,tempo:'3-1-1',notes:'Kolana na zewnątrz'},
+               {exerciseId:bench.id,name:bench.name,sets:4,reps:8,weight:50,rir:'RIR 2',rest:120,tempo:'',notes:''},
+               {exerciseId:stepDown.id,name:stepDown.name,sets:3,reps:8,weight:0,rir:'',rest:60,tempo:'3-0-1',notes:'Bez bólu kolana'}]};
+  db.templates.push(tpl);
+  [63,42,21,3].forEach((off,i)=>db.sessions.push({id:uid(),clientId:anna.id,templateId:tpl.id,date:d(off),name:tpl.name,status:'done',
+    exercises:tpl.exercises.map((e)=>({...e,weight:e.exerciseId===goblet.id?12+i*2:(e.exerciseId===bench.id?35+i*2.5:e.weight)})),notes:''}));
+  [56,28,2].forEach((off,i)=>db.sessions.push({id:uid(),clientId:marek.id,templateId:null,date:d(off),name:'Siła – ciąg i wyciskanie',status:'done',
+    exercises:[{exerciseId:dead.id,name:dead.name,sets:4,reps:5,weight:110+i*10,rir:'RIR 1',rest:180,tempo:'',notes:''},
+               {exerciseId:bench.id,name:bench.name,sets:4,reps:6,weight:70+i*5,rir:'RIR 2',rest:150,tempo:'',notes:''}],notes:''}));
+  db.sessions.push({id:uid(),clientId:anna.id,templateId:tpl.id,date:d(-2),name:tpl.name,status:'planned',
+    exercises:JSON.parse(JSON.stringify(tpl.exercises)),notes:''});
+  saveDb(); go('dashboard'); toast('Wczytano dane przykładowe');
+}
+
+/* ---------- API dla widoków + start ---------- */
+window.App={
+  go, closeModal, clientForm, saveClient, deleteClient,
+  measurementForm, saveMeasurement, deleteMeasurement,
+  painForm, savePain, deletePain, toggleZone, setVas,
+  testForm, saveTest, deleteTest, testSelectChanged,
+  templateForm, saveTemplate, deleteTemplate, assignForm, assignTemplate,
+  sessionForm, saveSession, deleteSession,
+  exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
+  printReport, saveReportNotes, exportData, importData, clearData, loadSample,
+  clientSearch:(v)=>{ui.clientQ=v;document.getElementById('clientList').innerHTML=clientListHtml();},
+  exSearch:(v)=>{ui.exQ=v;document.getElementById('exerciseList').innerHTML=exerciseListHtml();},
+  setExFilter:(k,v)=>{ui[k]=v;render();},
+  clearExFilters:()=>{ui.exQ='';ui.exCat='';ui.exMuscle='';ui.exEquip='';render();},
+  setPeriod:(p)=>{ui.period=p;render();},
+  setMeasChart:(v)=>{ui.measChart=v;render();},
+  setTestChart:(v)=>{ui.testChart=v;render();},
+  setProgExercise:(v)=>{ui.progExercise=v;render();},
+  addExerciseRow:(containerId)=>{document.getElementById(containerId).insertAdjacentHTML('beforeend',exerciseRowHtml({}));}
+};
+document.querySelectorAll('.nav-btn').forEach((b)=>b.addEventListener('click',()=>go(b.dataset.nav)));
+function updateNetBadge(){
+  const el=document.getElementById('netBadge');
+  el.textContent=navigator.onLine?'Online • offline-ready':'Offline – dane lokalne';
+}
+window.addEventListener('online',updateNetBadge);
+window.addEventListener('offline',updateNetBadge);
+updateNetBadge();
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
