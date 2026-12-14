@@ -1,6 +1,6 @@
 /* MedPro2.0 service worker – offline-first */
-const CACHE = 'medpro2-v1';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './exercises.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'medpro2-v2';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './exercises.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
