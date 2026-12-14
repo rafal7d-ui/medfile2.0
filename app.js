@@ -90,7 +90,11 @@ function loadDb(){
   try { const raw = localStorage.getItem(LS_KEY); if (raw) return Object.assign(emptyDb(), JSON.parse(raw)); } catch(e) {}
   return emptyDb();
 }
-function saveDb(){ try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch(e) { toast('Brak miejsca w pamięci przeglądarki'); } }
+function saveDb(){
+  try { localStorage.setItem(LS_KEY, JSON.stringify(db)); }
+  catch(e) { toast('Brak miejsca w pamięci przeglądarki'); return; }
+  scheduleAutoBackup();
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 const today = () => new Date().toISOString().slice(0,10);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -979,6 +983,407 @@ function saveReportNotes(cid){
   saveDb(); render(); toast('Zapisano wnioski do raportu');
 }
 
+/* ---------- Automatyczny szyfrowany backup (GitHub, osobne prywatne repo) ----------
+   Ustawienia backupu (w tym token i ewentualnie zapamiętane hasło) trzymane są
+   w OSOBNYM kluczu localStorage, poza bazą pacjentów. Dzięki temu nie trafiają
+   do eksportu JSON ani do zaszyfrowanego backupu, a zapis ustawień/statusu
+   nie wywołuje kolejnego backupu danych. */
+const BACKUP_CFG_KEY = 'medpro2_backup_cfg_v1';
+const BACKUP_DEBOUNCE_MS = 25000;
+const BACKUP_PBKDF2_ITERATIONS = 310000;
+let backupSessionPassword = '';
+let backupTimer = null;
+let backupInProgress = false;
+let backupDirtyDuring = false;
+let suppressAutoBackup = false;
+
+function defaultBackupCfg(){
+  return { owner:'rafal7d-ui', repo:'medfile2.0bazapacj', branch:'main',
+    path:'backup/medpro2-backup.enc.json', token:'', auto:false, rememberPassword:false,
+    password:'', lastSha:'', lastSuccessAt:'', lastError:'', lastCheckAt:'', lastCheckMsg:'',
+    pending:false, conflict:false };
+}
+function loadBackupCfg(){
+  try {
+    const raw = localStorage.getItem(BACKUP_CFG_KEY);
+    if (raw) return Object.assign(defaultBackupCfg(), JSON.parse(raw));
+  } catch(e) {}
+  return defaultBackupCfg();
+}
+function saveBackupCfg(cfg){
+  try { localStorage.setItem(BACKUP_CFG_KEY, JSON.stringify(cfg)); } catch(e) {}
+}
+function backupPassword(cfg){ return backupSessionPassword || cfg.password || ''; }
+function fmtDateTime(iso){
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pl-PL');
+}
+function backupStatusHtml(cfg){
+  cfg = cfg || loadBackupCfg();
+  const parts = [];
+  parts.push(`<dt>Ostatni udany backup</dt><dd>${esc(fmtDateTime(cfg.lastSuccessAt))}</dd>`);
+  parts.push(`<dt>Stan</dt><dd>${cfg.conflict
+    ? '<span class="badge bad">Konflikt wersji na GitHubie</span>'
+    : (cfg.pending ? '<span class="badge warn">Oczekuje na wysłanie</span>' : '<span class="badge good">Aktualny</span>')}</dd>`);
+  if (cfg.lastCheckAt) parts.push(`<dt>Ostatnie sprawdzenie połączenia</dt><dd>${esc(fmtDateTime(cfg.lastCheckAt))}${cfg.lastCheckMsg ? ' – ' + esc(cfg.lastCheckMsg) : ''}</dd>`);
+  if (cfg.lastError) parts.push(`<dt>Ostatni błąd</dt><dd class="status-error">${esc(cfg.lastError)}</dd>`);
+  return `<dl class="kv">${parts.join('')}</dl>`;
+}
+function updateBackupStatusUi(){
+  const el = document.getElementById('backupStatus');
+  if (el) el.innerHTML = backupStatusHtml();
+}
+function backupSectionHtml(){
+  const cfg = loadBackupCfg();
+  const hasPassword = !!backupPassword(cfg);
+  return `<h2 class="sec">Automatyczny backup (GitHub)</h2>
+  <div class="card">
+    <div class="warn-box">
+      <strong>Bezpieczeństwo danych pacjentów.</strong>
+      Backup trafia wyłącznie w formie zaszyfrowanej (AES-GCM, hasło znasz tylko Ty) do
+      <strong>osobnego, prywatnego</strong> repozytorium GitHub — nigdy do publicznego repozytorium z kodem aplikacji.
+      Aplikacja przed zapisem sprawdza, czy repozytorium jest prywatne, i wstrzymuje backup, jeśli nie jest.
+      Token ma być <strong>fine-grained</strong>, tylko do tego jednego repozytorium, z uprawnieniem
+      <strong>Contents: Read and write</strong> i ustawioną datą ważności.
+      Hasła szyfrowania <strong>nie da się odzyskać</strong> — jego utrata oznacza brak możliwości przywrócenia backupu.
+    </div>
+    <div class="form-grid">
+      <div><label for="bkOwner">Właściciel repozytorium</label>
+        <input id="bkOwner" value="${esc(cfg.owner)}" autocomplete="off" autocapitalize="none"></div>
+      <div><label for="bkRepo">Repozytorium (prywatne)</label>
+        <input id="bkRepo" value="${esc(cfg.repo)}" autocomplete="off" autocapitalize="none"></div>
+      <div><label for="bkBranch">Gałąź</label>
+        <input id="bkBranch" value="${esc(cfg.branch)}" autocomplete="off" autocapitalize="none"></div>
+      <div><label for="bkPath">Ścieżka pliku backupu</label>
+        <input id="bkPath" value="${esc(cfg.path)}" autocomplete="off" autocapitalize="none"></div>
+    </div>
+    <label for="bkToken">Token GitHub (fine-grained)</label>
+    <input id="bkToken" type="password" autocomplete="off" autocapitalize="none"
+      placeholder="${cfg.token ? 'Token zapisany na tym urządzeniu — wpisz nowy, aby go zmienić' : 'Wklej token z uprawnieniem Contents: Read and write'}">
+    <p class="hint">Token zapisuje się tylko w pamięci tego urządzenia (localStorage). Nie trafia do eksportu JSON ani do backupu.
+      Kto ma odblokowany telefon, może go odczytać — ustaw blokadę ekranu i datę ważności tokena.</p>
+    <div class="actions">
+      <button type="button" class="btn danger small" onclick="App.removeBackupToken()">Usuń token z urządzenia</button>
+    </div>
+    <label for="bkPassword">Hasło szyfrowania backupu</label>
+    <input id="bkPassword" type="password" autocomplete="new-password"
+      placeholder="${hasPassword ? 'Hasło ustawione — wpisz nowe, aby je zmienić' : 'Ustaw silne hasło, którego nie zapomnisz'}">
+    <p class="hint">Domyślnie hasło trzymane jest tylko w pamięci bieżącej sesji aplikacji — po jej zamknięciu
+      automatyczny backup poczeka, aż wpiszesz je ponownie.</p>
+    <label class="checkline"><input type="checkbox" id="bkRemember" ${cfg.rememberPassword ? 'checked' : ''}>
+      <span>Zapamiętaj hasło na tym urządzeniu
+      <span class="muted small">(wygodniej: backup działa też po restarcie aplikacji, ale hasło zapisze się w localStorage telefonu — tylko przy włączonej blokadzie ekranu)</span></span></label>
+    <label class="checkline"><input type="checkbox" id="bkAuto" ${cfg.auto ? 'checked' : ''}>
+      <span>Automatyczny backup po zmianie danych
+      <span class="muted small">(ok. 25 s po ostatniej zmianie; offline zapisze się po powrocie połączenia)</span></span></label>
+    <div class="actions">
+      <button type="button" class="btn" onclick="App.saveBackupSettings()">Zapisz ustawienia</button>
+      <button type="button" class="btn secondary" onclick="App.backupNow()">Backup teraz</button>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn secondary" onclick="App.restoreBackup()">Przywróć z GitHuba</button>
+      <button type="button" class="btn secondary" onclick="App.checkBackupConnection()">Sprawdź połączenie</button>
+    </div>
+    <div id="backupStatus">${backupStatusHtml(cfg)}</div>
+  </div>`;
+}
+function collectBackupForm(){
+  const cfg = loadBackupCfg();
+  const get = (id) => document.getElementById(id);
+  if (!get('bkOwner')) return cfg;
+  cfg.owner = get('bkOwner').value.trim();
+  cfg.repo = get('bkRepo').value.trim();
+  cfg.branch = get('bkBranch').value.trim() || 'main';
+  cfg.path = get('bkPath').value.trim().replace(/^\/+/, '');
+  const token = get('bkToken').value.trim();
+  if (token) cfg.token = token;
+  const password = get('bkPassword').value;
+  if (password) backupSessionPassword = password;
+  cfg.rememberPassword = !!get('bkRemember').checked;
+  cfg.password = (cfg.rememberPassword && backupSessionPassword) ? backupSessionPassword : '';
+  cfg.auto = !!get('bkAuto').checked;
+  saveBackupCfg(cfg);
+  return cfg;
+}
+function validateBackupCfg(cfg, opts){
+  opts = opts || {};
+  if (!cfg.owner || !cfg.repo) throw new Error('Uzupełnij właściciela i nazwę prywatnego repozytorium backupu.');
+  if (!cfg.branch) throw new Error('Uzupełnij gałąź repozytorium backupu.');
+  if (!cfg.path) throw new Error('Uzupełnij ścieżkę pliku backupu.');
+  if (opts.needToken && !cfg.token) throw new Error('Brak tokena GitHub. Wklej fine-grained token tylko do repozytorium backupu (Contents: Read and write).');
+  if (opts.needPassword && !backupPassword(cfg)) throw new Error('Brak hasła szyfrowania. Wpisz hasło w sekcji backupu — bez niego nie da się zaszyfrować ani odszyfrować danych.');
+}
+function validateDbShape(data){
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.clients)) {
+    throw new Error('Plik nie zawiera prawidłowej bazy MedPro2.0.');
+  }
+  const out = emptyDb();
+  for (const key of Object.keys(out)) {
+    if (data[key] === undefined) continue;
+    if (!Array.isArray(data[key])) throw new Error('Plik nie zawiera prawidłowej bazy MedPro2.0.');
+    out[key] = data[key];
+  }
+  return out;
+}
+/* --- Kodowanie base64 / UTF-8 --- */
+function bytesToB64(bytes){
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+function b64ToBytes(b64){
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function utf8ToB64(text){ return bytesToB64(new TextEncoder().encode(text)); }
+function b64ToUtf8(b64){ return new TextDecoder().decode(b64ToBytes(b64)); }
+/* --- Szyfrowanie WebCrypto: PBKDF2-HMAC-SHA-256 + AES-GCM-256 --- */
+async function deriveBackupKey(password, salt, iterations){
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name:'PBKDF2', hash:'SHA-256', salt, iterations },
+    material, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+}
+async function encryptBackupData(data, password){
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveBackupKey(password, salt, BACKUP_PBKDF2_ITERATIONS);
+  const plaintext = new TextEncoder().encode(JSON.stringify(data));
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name:'AES-GCM', iv }, key, plaintext));
+  return {
+    app:'MedPro2.0', kind:'encrypted-backup', version:1,
+    createdAt:new Date().toISOString(),
+    kdf:{ name:'PBKDF2', hash:'SHA-256', iterations:BACKUP_PBKDF2_ITERATIONS, salt:bytesToB64(salt) },
+    cipher:{ name:'AES-GCM', iv:bytesToB64(iv) },
+    ciphertext:bytesToB64(ciphertext)
+  };
+}
+async function decryptBackupEnvelope(envelope, password){
+  if (!envelope || envelope.app !== 'MedPro2.0' || envelope.kind !== 'encrypted-backup' ||
+      !envelope.kdf || !envelope.cipher || !envelope.ciphertext) {
+    throw new Error('Plik na GitHubie nie jest zaszyfrowanym backupem MedPro2.0.');
+  }
+  const iterations = Number(envelope.kdf.iterations);
+  if (!Number.isFinite(iterations) || iterations < 100000) {
+    throw new Error('Plik backupu ma nieprawidłowe parametry szyfrowania.');
+  }
+  let plaintext;
+  try {
+    const key = await deriveBackupKey(password, b64ToBytes(envelope.kdf.salt), iterations);
+    plaintext = await crypto.subtle.decrypt(
+      { name:'AES-GCM', iv:b64ToBytes(envelope.cipher.iv) }, key, b64ToBytes(envelope.ciphertext));
+  } catch(e) {
+    throw new Error('Nie udało się odszyfrować backupu. Sprawdź hasło szyfrowania — dane na urządzeniu nie zostały zmienione.');
+  }
+  try { return JSON.parse(new TextDecoder().decode(plaintext)); }
+  catch(e) { throw new Error('Odszyfrowany backup jest uszkodzony (nieprawidłowy JSON). Dane na urządzeniu nie zostały zmienione.'); }
+}
+/* --- GitHub Contents API --- */
+function githubRepoUrl(cfg){
+  return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+}
+function githubContentsUrl(cfg){
+  const path = cfg.path.split('/').map(encodeURIComponent).join('/');
+  return `${githubRepoUrl(cfg)}/contents/${path}?ref=${encodeURIComponent(cfg.branch)}`;
+}
+function githubErrorMessage(status){
+  if (status === 401) return 'GitHub odrzucił token (401). Token jest nieprawidłowy, wygasł albo został unieważniony — utwórz nowy fine-grained token tylko do repozytorium backupu.';
+  if (status === 403) return 'Brak uprawnień do repozytorium backupu (403). Sprawdź, czy token obejmuje to repo i ma uprawnienie Contents: Read and write (możliwy też limit zapytań GitHuba).';
+  if (status === 404) return 'Nie znaleziono repozytorium, gałęzi albo pliku backupu (404) lub token nie ma do nich dostępu. Sprawdź nazwę repozytorium i zakres tokena.';
+  if (status === 409) return 'Konflikt wersji pliku backupu na GitHubie (409). Plik zmienił się w międzyczasie — spróbuj ponownie albo wymuś backup ręcznie.';
+  if (status === 422) return 'GitHub odrzucił zapis backupu (422). Sprawdź gałąź, ścieżkę pliku i czy repozytorium nie jest puste bez gałęzi main.';
+  return `Błąd GitHub API (${status}). Spróbuj ponownie za chwilę.`;
+}
+async function githubRequest(cfg, url, options){
+  options = options || {};
+  let res;
+  try {
+    res = await fetch(url, {
+      method: options.method || 'GET',
+      headers: {
+        'Authorization': `Bearer ${cfg.token}`,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.body ? { 'Content-Type':'application/json' } : {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+  } catch(e) {
+    throw new Error('Brak połączenia z GitHubem. Backup poczeka i spróbuje ponownie po powrocie internetu.');
+  }
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch(e) {}
+  if (!res.ok) {
+    const err = new Error(githubErrorMessage(res.status));
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+async function assertBackupRepoPrivate(cfg){
+  const repo = await githubRequest(cfg, githubRepoUrl(cfg));
+  if (!repo || repo.private !== true) {
+    throw new Error(`Repozytorium ${cfg.owner}/${cfg.repo} nie jest prywatne. Backup wstrzymany — dane pacjentów mogą trafiać wyłącznie do osobnego prywatnego repozytorium.`);
+  }
+  return repo;
+}
+async function fetchRemoteBackupFile(cfg){
+  let file;
+  try { file = await githubRequest(cfg, githubContentsUrl(cfg)); }
+  catch(e) { if (e.status === 404) return null; throw e; }
+  if (!file || !file.sha || typeof file.content !== 'string') {
+    throw new Error('GitHub zwrócił nieprawidłową odpowiedź dla pliku backupu.');
+  }
+  let envelope;
+  try { envelope = JSON.parse(b64ToUtf8(file.content)); }
+  catch(e) { throw new Error('Plik backupu na GitHubie jest uszkodzony (nieprawidłowy JSON).'); }
+  return { sha:file.sha, envelope };
+}
+async function performBackup(opts){
+  opts = opts || {};
+  const manual = !!opts.manual;
+  if (backupInProgress) { backupDirtyDuring = true; return false; }
+  const cfg = manual ? collectBackupForm() : loadBackupCfg();
+  try { validateBackupCfg(cfg, { needToken:true, needPassword:true }); }
+  catch(e) {
+    cfg.pending = true; cfg.lastError = e.message; saveBackupCfg(cfg); updateBackupStatusUi();
+    if (manual) toast(e.message);
+    return false;
+  }
+  if (!navigator.onLine) {
+    cfg.pending = true;
+    cfg.lastError = 'Brak połączenia z internetem — backup oczekuje i wyśle się po powrocie połączenia.';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    if (manual) toast('Offline — backup wyśle się po powrocie połączenia');
+    return false;
+  }
+  backupInProgress = true;
+  try {
+    await assertBackupRepoPrivate(cfg);
+    const remote = await fetchRemoteBackupFile(cfg);
+    const remoteSha = remote ? remote.sha : '';
+    const conflict = !!cfg.lastSha && remoteSha !== cfg.lastSha;
+    if (conflict && !opts.force) {
+      cfg.conflict = true; cfg.pending = true;
+      cfg.lastError = 'Konflikt: plik backupu na GitHubie zmienił się od ostatniego backupu z tego urządzenia (np. backup z innego telefonu). Automatyczny zapis wstrzymany, aby niczego nie nadpisać.';
+      saveBackupCfg(cfg); updateBackupStatusUi();
+      if (!manual) { toast('Backup wstrzymany: konflikt wersji na GitHubie'); return false; }
+      if (!confirm('Plik backupu na GitHubie zmienił się od ostatniego backupu z tego urządzenia. Nadpisać go danymi z tego telefonu?')) {
+        toast('Backup anulowany — wersja na GitHubie bez zmian');
+        return false;
+      }
+    }
+    const envelope = await encryptBackupData(JSON.parse(JSON.stringify(db)), backupPassword(cfg));
+    const body = {
+      message: `MedPro2.0 encrypted backup ${envelope.createdAt}`,
+      content: utf8ToB64(JSON.stringify(envelope, null, 2)),
+      branch: cfg.branch
+    };
+    if (remoteSha) body.sha = remoteSha;
+    const result = await githubRequest(cfg, githubContentsUrl(cfg).split('?')[0], { method:'PUT', body });
+    cfg.lastSha = (result && result.content && result.content.sha) || '';
+    cfg.lastSuccessAt = new Date().toISOString();
+    cfg.pending = false; cfg.conflict = false; cfg.lastError = '';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    toast(manual ? 'Zaszyfrowany backup zapisany na GitHubie' : 'Automatyczny backup zapisany');
+    return true;
+  } catch(e) {
+    cfg.pending = true; cfg.lastError = e.message || 'Nie udało się wykonać backupu.';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    toast(cfg.lastError);
+    return false;
+  } finally {
+    backupInProgress = false;
+    if (backupDirtyDuring) { backupDirtyDuring = false; scheduleAutoBackup(5000); }
+  }
+}
+function scheduleAutoBackup(delay){
+  if (suppressAutoBackup) return;
+  const cfg = loadBackupCfg();
+  if (!cfg.auto) return;
+  if (!cfg.pending) { cfg.pending = true; saveBackupCfg(cfg); }
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => { performBackup({ manual:false }); },
+    delay === undefined ? BACKUP_DEBOUNCE_MS : delay);
+}
+function maybeAutoBackupPending(){
+  const cfg = loadBackupCfg();
+  if (cfg.auto && cfg.pending) scheduleAutoBackup(3000);
+}
+function saveBackupSettings(){
+  const cfg = collectBackupForm();
+  try { validateBackupCfg(cfg, {}); }
+  catch(e) { toast(e.message); return; }
+  toast(cfg.auto ? 'Zapisano ustawienia — automatyczny backup włączony' : 'Zapisano ustawienia backupu');
+  render();
+  if (cfg.auto && cfg.pending) scheduleAutoBackup(3000);
+}
+function removeBackupToken(){
+  const cfg = collectBackupForm();
+  cfg.token = '';
+  saveBackupCfg(cfg);
+  toast('Usunięto token GitHub z tego urządzenia');
+  render();
+}
+async function checkBackupConnection(){
+  const cfg = collectBackupForm();
+  try {
+    validateBackupCfg(cfg, { needToken:true });
+    if (!navigator.onLine) throw new Error('Brak połączenia z internetem.');
+    await assertBackupRepoPrivate(cfg);
+    const remote = await fetchRemoteBackupFile(cfg);
+    cfg.lastCheckAt = new Date().toISOString();
+    cfg.lastCheckMsg = remote
+      ? `repozytorium prywatne, plik backupu istnieje (z ${fmtDateTime(remote.envelope.createdAt)})`
+      : 'repozytorium prywatne, pliku backupu jeszcze nie ma — utworzy go pierwszy backup';
+    cfg.lastError = '';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    toast('Połączenie OK: ' + cfg.lastCheckMsg);
+  } catch(e) {
+    cfg.lastCheckAt = new Date().toISOString();
+    cfg.lastCheckMsg = '';
+    cfg.lastError = e.message;
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    toast(e.message);
+  }
+}
+async function restoreBackup(){
+  const cfg = collectBackupForm();
+  try {
+    validateBackupCfg(cfg, { needToken:true, needPassword:true });
+    if (!navigator.onLine) throw new Error('Brak połączenia z internetem — przywracanie wymaga pobrania backupu z GitHuba.');
+    await assertBackupRepoPrivate(cfg);
+    const remote = await fetchRemoteBackupFile(cfg);
+    if (!remote) throw new Error('W repozytorium backupu nie ma jeszcze pliku backupu. Najpierw wykonaj „Backup teraz”.');
+    const data = validateDbShape(await decryptBackupEnvelope(remote.envelope, backupPassword(cfg)));
+    const summary = `podopieczni: ${data.clients.length}, pomiary: ${data.measurements.length}, treningi: ${data.sessions.length}`;
+    if (!confirm(`Przywrócić backup z ${fmtDateTime(remote.envelope.createdAt)} (${summary})? Obecne dane na tym urządzeniu zostaną zastąpione.`)) {
+      toast('Przywracanie anulowane');
+      return;
+    }
+    suppressAutoBackup = true;
+    db = data;
+    saveDb();
+    suppressAutoBackup = false;
+    cfg.lastSha = remote.sha;
+    cfg.pending = false; cfg.conflict = false; cfg.lastError = '';
+    saveBackupCfg(cfg);
+    go('dashboard');
+    toast('Przywrócono dane z zaszyfrowanego backupu');
+  } catch(e) {
+    cfg.lastError = e.message;
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    toast(e.message);
+  }
+}
+
 /* ---------- Więcej / ustawienia / dane ---------- */
 function viewMore(){
   return `<h1 class="page">Więcej</h1><p class="sub">Testy, dane, backup i informacje o aplikacji.</p>
@@ -986,9 +1391,12 @@ function viewMore(){
     <button class="row-item" onclick="App.go('tests')"><span class="grow"><span class="title">Testy funkcjonalne i ROM</span><br><span class="muted small">Katalog ${TESTS.length} testów, wyniki L/P, porównania w czasie</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
   </div>
-  <h2 class="sec">Dane i backup</h2>
+  ${backupSectionHtml()}
+  <h2 class="sec">Dane i backup ręczny</h2>
   <div class="card">
-    <p class="muted small">Dane zapisują się lokalnie na urządzeniu (localStorage) i działają offline. Regularnie eksportuj kopię JSON.</p>
+    <p class="muted small">Dane zapisują się lokalnie na urządzeniu (localStorage) i działają offline.
+      Eksport JSON to kopia jawna — trzymaj ją w bezpiecznym miejscu. Token i hasło backupu GitHub
+      nie trafiają do eksportu JSON.</p>
     <div class="actions">
       <button class="btn" onclick="App.exportData()">Eksportuj backup JSON</button>
       <label class="btn secondary" style="margin:0">Importuj JSON<input type="file" accept="application/json,.json" hidden onchange="App.importData(event)"></label>
@@ -1011,7 +1419,8 @@ function viewMore(){
   <div class="card"><p>1. Otwórz aplikację w przeglądarce telefonu (przez lokalny serwer lub hosting HTTPS).</p>
   <p>2. Wybierz „Dodaj do ekranu głównego” / „Zainstaluj aplikację”.</p>
   <p>3. Po pierwszym wczytaniu aplikacja działa offline (service worker). Linki wideo do YouTube wymagają internetu.</p>
-  <p class="muted small">MedPro2.0 jest aplikacją wyłącznie dla trenera. Nie wysyła danych na żaden serwer.</p></div>`;
+  <p class="muted small">MedPro2.0 jest aplikacją wyłącznie dla trenera. Dane pacjentów zostają na urządzeniu;
+    jedyny wyjątek to opcjonalny, zaszyfrowany backup do Twojego prywatnego repozytorium GitHub powyżej.</p></div>`;
 }
 function exportData(){
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
@@ -1024,10 +1433,9 @@ function exportData(){
 function importData(ev){
   const file=ev.target.files[0]; if(!file) return;
   file.text().then((text)=>{
-    const data=JSON.parse(text);
-    if(!data || !Array.isArray(data.clients)) throw new Error('bad');
+    const data=validateDbShape(JSON.parse(text));
     if(!confirm('Import zastąpi obecne dane. Kontynuować?')) return;
-    db=Object.assign(emptyDb(),data); saveDb(); go('dashboard'); toast('Zaimportowano dane');
+    db=data; saveDb(); go('dashboard'); toast('Zaimportowano dane');
   }).catch(()=>toast('Nie udało się wczytać pliku JSON'));
 }
 function clearData(){
@@ -1088,6 +1496,8 @@ window.App={
   sessionForm, saveSession, deleteSession,
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
+  saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup,
+  backupNow:()=>performBackup({manual:true}),
   clientSearch:(v)=>{ui.clientQ=v;document.getElementById('clientList').innerHTML=clientListHtml();},
   exSearch:(v)=>{ui.exQ=v;document.getElementById('exerciseList').innerHTML=exerciseListHtml();},
   setExFilter:(k,v)=>{ui[k]=v;render();},
@@ -1103,10 +1513,11 @@ function updateNetBadge(){
   const el=document.getElementById('netBadge');
   el.textContent=navigator.onLine?'Online • offline-ready':'Offline – dane lokalne';
 }
-window.addEventListener('online',updateNetBadge);
+window.addEventListener('online',()=>{ updateNetBadge(); maybeAutoBackupPending(); });
 window.addEventListener('offline',updateNetBadge);
 updateNetBadge();
 render();
+maybeAutoBackupPending();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

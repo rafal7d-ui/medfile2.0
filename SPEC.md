@@ -7,7 +7,7 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 - [x] Offline-first PWA na telefon: service worker + manifest + ikona SVG, dane w localStorage.
 - [x] Wygląd nowoczesny, minimalistyczny, biel + błękit dominująco.
 - [x] Własny lekki kod vanilla HTML/CSS/JS, bez zależności; inspiracja openGym / openGymTrainer, bez klonowania repo.
-- [~] Backup kodu: lokalne repo git + archiwum zip; repo na GitHubie wymaga połączenia konta (nie wykonano).
+- [x] Backup kodu: publiczne repo `rafal7d-ui/medfile2.0` (tylko kod, nigdy dane pacjentów) + lokalne repo git + archiwum zip.
 
 ## Panel główny i nawigacja
 - [x] Statystyki: podopieczni, treningi w tygodniu, ostatni pomiar, średni VAS (30 dni).
@@ -64,9 +64,28 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 
 ## Dane
 - [x] Start bez wymuszonych danych; przycisk „Wczytaj dane przykładowe” (2 podopiecznych z historią).
-- [x] „Wyczyść dane”, eksport/import JSON.
+- [x] „Wyczyść dane”, eksport/import JSON (token/hasło backupu nie trafiają do eksportu).
+
+## Automatyczny szyfrowany backup danych (GitHub)
+- [x] Sekcja w zakładce Więcej: właściciel/repo/gałąź/ścieżka (domyślnie `rafal7d-ui` /
+      `medfile2.0bazapacj` / `main` / `backup/medpro2-backup.enc.json`), token (pole password,
+      tylko localStorage urządzenia, przycisk usunięcia), hasło szyfrowania (domyślnie tylko sesja,
+      opcjonalne zapamiętanie z ostrzeżeniem), przełącznik auto-backupu, przyciski: Zapisz ustawienia,
+      Backup teraz, Przywróć z GitHuba, Sprawdź połączenie; status: ostatni backup/błąd/oczekiwanie/konflikt.
+- [x] Szyfrowanie WebCrypto: PBKDF2-HMAC-SHA-256, 310 000 iteracji, sól 16 B, AES-GCM-256, IV 12 B;
+      envelope JSON bez danych pacjentów w metadanych; błędne hasło = czytelny błąd, bez nadpisywania danych.
+- [x] GitHub Contents API z telefonu (GET/PUT, sha przy aktualizacji, nagłówki Bearer/Accept/API-Version),
+      polskie komunikaty błędów 401/403/404/409/422; przed zapisem weryfikacja, że repo jest prywatne.
+- [x] Automatyzacja: debounce ok. 25 s po zmianie danych, kolejka offline (pending) + retry po `online`
+      i przy starcie; ustawienia backupu w osobnym kluczu localStorage (brak pętli, brak sekretów w bazie).
+- [x] Wykrywanie konfliktu po sha pliku: auto-zapis wstrzymany, ręczne wymuszenie po potwierdzeniu.
+- [x] Ostrzeżenia i instrukcja w README: prywatne osobne repo, fine-grained token tylko do tego repo
+      (Contents: Read and write, data ważności), nieodwracalność utraty hasła, rotacja tokena.
+- [x] `.gitignore`: `*.enc.json`, `*backup*.json`.
 
 ## Jakość
 - [x] Responsywny widok telefonu, duże cele dotykowe, labelki formularzy, focus.
-- [x] Testy: `node --check` dla JS, serwer lokalny + curl, test logiki w Node (DOM stub).
+- [x] Testy: `node --check` dla JS, serwer lokalny + curl, test logiki w Node (DOM stub),
+      testy backupu: roundtrip szyfrowania, błędne hasło, envelope bez jawnych danych,
+      mock GitHub API (URL/nagłówki/base64 UTF-8/sha/konflikt/repo publiczne/401/przywracanie).
 - [~] Screenshot mobilny: brak headless Chromium w środowisku – do weryfikacji na telefonie.

@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.zip
 medpro2-backup-*.json
+*.enc.json
+*backup*.json

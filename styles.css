@@ -109,6 +109,8 @@ th{color:var(--blue-dark);background:var(--sky)}
 .exercise-row{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;background:#fbfdff}
 .kv{display:grid;grid-template-columns:1fr auto;gap:7px 14px}
 .kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:800;text-align:right}
+.warn-box{background:#fff8ec;border:1px solid #f3ddba;color:#6b4a00;border-radius:14px;padding:13px 14px;line-height:1.5;font-size:.9rem;margin-bottom:6px}
+.status-error{color:var(--bad);font-weight:700;text-align:right}
 .progress{height:10px;background:var(--sky);border-radius:999px;overflow:hidden}
 .progress i{display:block;height:100%;background:var(--blue);border-radius:999px}
 #printArea{display:none}
