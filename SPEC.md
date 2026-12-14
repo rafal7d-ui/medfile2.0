@@ -4,7 +4,8 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 
 ## Założenia
 - [x] Aplikacja wyłącznie dla trenera (Rafała), po polsku.
-- [x] Offline-first PWA na telefon: service worker + manifest + ikona SVG, dane w localStorage.
+- [x] Offline-first PWA na telefon i PC (jedna aplikacja): service worker + manifest + ikona SVG, dane w localStorage.
+- [x] Układ desktopowy od ok. 900 px: lewy sidebar z tą samą nawigacją, kontener ok. 1240 px, wielokolumnowe siatki kart/list/statystyk, szerszy modal, hover; poniżej 900 px bez regresji układ mobilny z dolną nawigacją.
 - [x] Wygląd nowoczesny, minimalistyczny, biel + błękit dominująco.
 - [x] Własny lekki kod vanilla HTML/CSS/JS, bez zależności; inspiracja openGym / openGymTrainer, bez klonowania repo.
 - [x] Backup kodu: publiczne repo `rafal7d-ui/medfile2.0` (tylko kod, nigdy dane pacjentów) + lokalne repo git + archiwum zip.
@@ -12,7 +13,7 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 ## Panel główny i nawigacja
 - [x] Statystyki: podopieczni, treningi w tygodniu, ostatni pomiar, średni VAS (30 dni).
 - [x] Szybkie akcje i ostatnia aktywność.
-- [x] Dolna nawigacja: Start, Podopieczni, Treningi, Ćwiczenia, Więcej (Testy w Więcej i w profilu).
+- [x] Nawigacja: Start, Podopieczni, Treningi, Ćwiczenia, Więcej (Testy w Więcej i w profilu) — dolna na telefonie, boczna na PC, te same przyciski `data-nav`.
 
 ## Podopieczni
 - [x] Dodawanie/edycja/usuwanie; imię i nazwisko, cel, telefon, przeciwwskazania/uwagi medyczne, uwagi.
@@ -66,7 +67,7 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 - [x] Start bez wymuszonych danych; przycisk „Wczytaj dane przykładowe” (2 podopiecznych z historią).
 - [x] „Wyczyść dane”, eksport/import JSON (token/hasło backupu nie trafiają do eksportu).
 
-## Automatyczny szyfrowany backup danych (GitHub)
+## Automatyczny szyfrowany backup i synchronizacja PC ↔ telefon (GitHub)
 - [x] Sekcja w zakładce Więcej: właściciel/repo/gałąź/ścieżka (domyślnie `rafal7d-ui` /
       `medfile2.0bazapacj` / `main` / `backup/medpro2-backup.enc.json`), token (pole password,
       tylko localStorage urządzenia, przycisk usunięcia), hasło szyfrowania (domyślnie tylko sesja,
@@ -79,6 +80,18 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 - [x] Automatyzacja: debounce ok. 25 s po zmianie danych, kolejka offline (pending) + retry po `online`
       i przy starcie; ustawienia backupu w osobnym kluczu localStorage (brak pętli, brak sekretów w bazie).
 - [x] Wykrywanie konfliktu po sha pliku: auto-zapis wstrzymany, ręczne wymuszenie po potwierdzeniu.
+- [x] Synchronizacja dwukierunkowa przez ten sam zaszyfrowany plik: przełącznik „Synchronizuj automatycznie
+      między urządzeniami” (domyślnie włączony), przycisk „Synchronizuj teraz”, status ostatniej
+      synchronizacji/wysłania/pobrania/niewysłanych zmian/konfliktu.
+- [x] Metadane lokalne w kluczu konfiguracji: `lastKnownRemoteSha`, `lastSyncAt`, `lastUploadedAt`,
+      `lastDownloadedAt`, `localDirty`, `pending`; token/hasło poza bazą pacjentów i eksportem.
+- [x] Pobieranie nowszych danych przy starcie, po powrocie do karty, po `online` i co ok. 60 s;
+      ten sam sha = brak akcji; pusta baza + zdalny backup = pobranie bez konfliktu;
+      zdalny inny + niewysłane zmiany = konflikt bez nadpisywania, wybór wersji z datami i potwierdzeniem.
+- [x] Ochrona przed pętlami: pobranie nie wywołuje ponownego wysłania, zapis konfiguracji nie oznacza
+      danych jako dirty, okresowe sprawdzanie pomija otwarty modal edycji.
+- [~] Ograniczenie: synchronizacja przez plik, nie edycja jednoczesna w czasie rzeczywistym;
+      token i to samo hasło trzeba wpisać na obu urządzeniach.
 - [x] Ostrzeżenia i instrukcja w README: prywatne osobne repo, fine-grained token tylko do tego repo
       (Contents: Read and write, data ważności), nieodwracalność utraty hasła, rotacja tokena.
 - [x] `.gitignore`: `*.enc.json`, `*backup*.json`.
@@ -88,4 +101,4 @@ Legenda: [x] zrealizowane, [~] zrealizowane z ograniczeniem (opis w README).
 - [x] Testy: `node --check` dla JS, serwer lokalny + curl, test logiki w Node (DOM stub),
       testy backupu: roundtrip szyfrowania, błędne hasło, envelope bez jawnych danych,
       mock GitHub API (URL/nagłówki/base64 UTF-8/sha/konflikt/repo publiczne/401/przywracanie).
-- [~] Screenshot mobilny: brak headless Chromium w środowisku – do weryfikacji na telefonie.
+- [~] Screenshot mobilny/desktopowy: do weryfikacji na telefonie i PC Rafała, jeśli brak headless Chromium w środowisku.

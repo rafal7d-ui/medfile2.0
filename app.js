@@ -90,10 +90,16 @@ function loadDb(){
   try { const raw = localStorage.getItem(LS_KEY); if (raw) return Object.assign(emptyDb(), JSON.parse(raw)); } catch(e) {}
   return emptyDb();
 }
-function saveDb(){
+let localChangeSeq = 0;
+function saveDb(opts){
+  opts = opts || {};
   try { localStorage.setItem(LS_KEY, JSON.stringify(db)); }
   catch(e) { toast('Brak miejsca w pamięci przeglądarki'); return; }
-  scheduleAutoBackup();
+  if (!opts.fromSync && !suppressAutoBackup) {
+    localChangeSeq++;
+    markLocalDirty();
+    scheduleAutoBackup();
+  }
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 const today = () => new Date().toISOString().slice(0,10);
@@ -288,7 +294,7 @@ function viewDashboard(){
   ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
   return `
   <section class="hero"><h1>Cześć, Rafał</h1>
-    <p>Panel MedPro2.0 – podopieczni, pomiary, treningi, testy i ból w jednym miejscu. Wszystko działa offline, dane zostają na tym urządzeniu.</p>
+    <p>Panel MedPro2.0 – podopieczni, pomiary, treningi, testy i ból w jednym miejscu. Ta sama aplikacja na telefonie i PC: układ dopasowuje się do ekranu, a dane synchronizują się przez zaszyfrowany backup. Offline też działa — zmiany wyślą się po powrocie internetu.</p>
     <div class="actions">
       <button class="btn" onclick="App.clientForm()">+ Podopieczny</button>
       <button class="btn secondary" onclick="App.templateForm()">+ Trening</button>
@@ -996,17 +1002,26 @@ let backupTimer = null;
 let backupInProgress = false;
 let backupDirtyDuring = false;
 let suppressAutoBackup = false;
+let syncTimer = null;
+let lastSyncAttemptAt = 0;
 
 function defaultBackupCfg(){
   return { owner:'rafal7d-ui', repo:'medfile2.0bazapacj', branch:'main',
-    path:'backup/medpro2-backup.enc.json', token:'', auto:false, rememberPassword:false,
-    password:'', lastSha:'', lastSuccessAt:'', lastError:'', lastCheckAt:'', lastCheckMsg:'',
-    pending:false, conflict:false };
+    path:'backup/medpro2-backup.enc.json', token:'', auto:false, sync:true, rememberPassword:false,
+    password:'', lastSha:'', lastKnownRemoteSha:'', lastSuccessAt:'', lastSyncAt:'',
+    lastUploadedAt:'', lastDownloadedAt:'', lastLocalChangeAt:'', localDirty:false,
+    conflictRemoteSha:'', conflictRemoteCreatedAt:'',
+    lastError:'', lastCheckAt:'', lastCheckMsg:'', pending:false, conflict:false };
 }
 function loadBackupCfg(){
   try {
     const raw = localStorage.getItem(BACKUP_CFG_KEY);
-    if (raw) return Object.assign(defaultBackupCfg(), JSON.parse(raw));
+    if (raw) {
+      const cfg = Object.assign(defaultBackupCfg(), JSON.parse(raw));
+      if (!cfg.lastKnownRemoteSha && cfg.lastSha) cfg.lastKnownRemoteSha = cfg.lastSha;
+      if (!cfg.lastSha && cfg.lastKnownRemoteSha) cfg.lastSha = cfg.lastKnownRemoteSha;
+      return cfg;
+    }
   } catch(e) {}
   return defaultBackupCfg();
 }
@@ -1014,6 +1029,20 @@ function saveBackupCfg(cfg){
   try { localStorage.setItem(BACKUP_CFG_KEY, JSON.stringify(cfg)); } catch(e) {}
 }
 function backupPassword(cfg){ return backupSessionPassword || cfg.password || ''; }
+function syncEnabled(cfg){ return !!(cfg && cfg.auto && cfg.sync !== false); }
+function isDbEmpty(data){
+  data = data || db;
+  return Object.keys(emptyDb()).every((key) => !Array.isArray(data[key]) || data[key].length === 0);
+}
+function markLocalDirty(){
+  try {
+    const cfg = loadBackupCfg();
+    cfg.localDirty = true;
+    cfg.pending = true;
+    cfg.lastLocalChangeAt = new Date().toISOString();
+    saveBackupCfg(cfg);
+  } catch(e) {}
+}
 function fmtDateTime(iso){
   if (!iso) return '—';
   const d = new Date(iso);
@@ -1022,13 +1051,33 @@ function fmtDateTime(iso){
 function backupStatusHtml(cfg){
   cfg = cfg || loadBackupCfg();
   const parts = [];
-  parts.push(`<dt>Ostatni udany backup</dt><dd>${esc(fmtDateTime(cfg.lastSuccessAt))}</dd>`);
-  parts.push(`<dt>Stan</dt><dd>${cfg.conflict
-    ? '<span class="badge bad">Konflikt wersji na GitHubie</span>'
-    : (cfg.pending ? '<span class="badge warn">Oczekuje na wysłanie</span>' : '<span class="badge good">Aktualny</span>')}</dd>`);
+  const state = cfg.conflict
+    ? '<span class="badge bad">Konflikt — wybierz wersję poniżej</span>'
+    : (cfg.localDirty ? '<span class="badge warn">Niewysłane zmiany na tym urządzeniu</span>'
+      : (cfg.pending ? '<span class="badge warn">Oczekuje na synchronizację</span>'
+        : '<span class="badge good">Zsynchronizowane</span>'));
+  parts.push(`<dt>Stan synchronizacji</dt><dd>${state}</dd>`);
+  parts.push(`<dt>Ostatnia synchronizacja</dt><dd>${esc(fmtDateTime(cfg.lastSyncAt || cfg.lastSuccessAt))}</dd>`);
+  parts.push(`<dt>Ostatnie wysłanie z tego urządzenia</dt><dd>${esc(fmtDateTime(cfg.lastUploadedAt || cfg.lastSuccessAt))}</dd>`);
+  parts.push(`<dt>Ostatnie pobranie na to urządzenie</dt><dd>${esc(fmtDateTime(cfg.lastDownloadedAt))}</dd>`);
+  if (cfg.lastLocalChangeAt) parts.push(`<dt>Ostatnia zmiana na tym urządzeniu</dt><dd>${esc(fmtDateTime(cfg.lastLocalChangeAt))}</dd>`);
   if (cfg.lastCheckAt) parts.push(`<dt>Ostatnie sprawdzenie połączenia</dt><dd>${esc(fmtDateTime(cfg.lastCheckAt))}${cfg.lastCheckMsg ? ' – ' + esc(cfg.lastCheckMsg) : ''}</dd>`);
   if (cfg.lastError) parts.push(`<dt>Ostatni błąd</dt><dd class="status-error">${esc(cfg.lastError)}</dd>`);
-  return `<dl class="kv">${parts.join('')}</dl>`;
+  let html = `<dl class="kv">${parts.join('')}</dl>`;
+  if (cfg.conflict) {
+    html += `<div class="warn-box" style="margin-top:12px">
+      <strong>Konflikt synchronizacji.</strong> Dane zmieniły się na obu urządzeniach (albo to urządzenie
+      nie było jeszcze synchronizowane). Nic nie zostało nadpisane automatycznie.
+      Wersja na GitHubie: <strong>${esc(fmtDateTime(cfg.conflictRemoteCreatedAt))}</strong>;
+      ostatnia zmiana na tym urządzeniu: <strong>${esc(fmtDateTime(cfg.lastLocalChangeAt))}</strong>.
+      Wybierz, która wersja ma zostać — druga zostanie zastąpiona (wcześniejsze wersje pliku
+      nadal są w historii commitów prywatnego repo).</div>
+      <div class="actions">
+        <button type="button" class="btn secondary" onclick="App.resolveSyncConflict('remote')">Pobierz wersję z GitHuba (nadpisz to urządzenie)</button>
+        <button type="button" class="btn" onclick="App.resolveSyncConflict('local')">Wyślij wersję z tego urządzenia (nadpisz GitHub)</button>
+      </div>`;
+  }
+  return html;
 }
 function updateBackupStatusUi(){
   const el = document.getElementById('backupStatus');
@@ -1037,9 +1086,12 @@ function updateBackupStatusUi(){
 function backupSectionHtml(){
   const cfg = loadBackupCfg();
   const hasPassword = !!backupPassword(cfg);
-  return `<h2 class="sec">Automatyczny backup (GitHub)</h2>
+  return `<h2 class="sec">Backup i synchronizacja PC ↔ telefon (GitHub)</h2>
   <div class="card">
     <div class="warn-box">
+      <strong>Jedna aplikacja na telefon i PC.</strong> Na telefonie zobaczysz układ mobilny z dolną
+      nawigacją, na komputerze układ desktopowy z menu bocznym — dane są te same, bo synchronizują się
+      przez zaszyfrowany plik backupu. Wpisz ten sam token i to samo hasło na obu urządzeniach.<br>
       <strong>Bezpieczeństwo danych pacjentów.</strong>
       Backup trafia wyłącznie w formie zaszyfrowanej (AES-GCM, hasło znasz tylko Ty) do
       <strong>osobnego, prywatnego</strong> repozytorium GitHub — nigdy do publicznego repozytorium z kodem aplikacji.
@@ -1070,16 +1122,23 @@ function backupSectionHtml(){
     <input id="bkPassword" type="password" autocomplete="new-password"
       placeholder="${hasPassword ? 'Hasło ustawione — wpisz nowe, aby je zmienić' : 'Ustaw silne hasło, którego nie zapomnisz'}">
     <p class="hint">Domyślnie hasło trzymane jest tylko w pamięci bieżącej sesji aplikacji — po jej zamknięciu
-      automatyczny backup poczeka, aż wpiszesz je ponownie.</p>
+      synchronizacja poczeka, aż wpiszesz je ponownie.</p>
     <label class="checkline"><input type="checkbox" id="bkRemember" ${cfg.rememberPassword ? 'checked' : ''}>
       <span>Zapamiętaj hasło na tym urządzeniu
       <span class="muted small">(wygodniej: backup działa też po restarcie aplikacji, ale hasło zapisze się w localStorage telefonu — tylko przy włączonej blokadzie ekranu)</span></span></label>
     <label class="checkline"><input type="checkbox" id="bkAuto" ${cfg.auto ? 'checked' : ''}>
       <span>Automatyczny backup po zmianie danych
-      <span class="muted small">(ok. 25 s po ostatniej zmianie; offline zapisze się po powrocie połączenia)</span></span></label>
+      <span class="muted small">(ok. 25 s po ostatniej zmianie; offline wyśle się po powrocie połączenia)</span></span></label>
+    <label class="checkline"><input type="checkbox" id="bkSync" ${cfg.sync !== false ? 'checked' : ''}>
+      <span>Synchronizuj automatycznie między urządzeniami
+      <span class="muted small">(pobiera nowsze dane z drugiego urządzenia przy starcie, po powrocie do karty,
+      po odzyskaniu internetu i co ok. 60 s; przy konflikcie zapyta, którą wersję zachować.
+      To synchronizacja przez zaszyfrowany plik, nie edycja jednoczesna — najlepiej nie zmieniaj
+      tych samych danych równocześnie na PC i telefonie)</span></span></label>
     <div class="actions">
-      <button type="button" class="btn" onclick="App.saveBackupSettings()">Zapisz ustawienia</button>
-      <button type="button" class="btn secondary" onclick="App.backupNow()">Backup teraz</button>
+      <button type="button" class="btn" onclick="App.syncNow()">Synchronizuj teraz</button>
+      <button type="button" class="btn secondary" onclick="App.saveBackupSettings()">Zapisz ustawienia</button>
+      <button type="button" class="btn secondary" onclick="App.backupNow()">Backup teraz (wyślij)</button>
     </div>
     <div class="actions">
       <button type="button" class="btn secondary" onclick="App.restoreBackup()">Przywróć z GitHuba</button>
@@ -1103,6 +1162,7 @@ function collectBackupForm(){
   cfg.rememberPassword = !!get('bkRemember').checked;
   cfg.password = (cfg.rememberPassword && backupSessionPassword) ? backupSessionPassword : '';
   cfg.auto = !!get('bkAuto').checked;
+  if (get('bkSync')) cfg.sync = !!get('bkSync').checked;
   saveBackupCfg(cfg);
   return cfg;
 }
@@ -1246,6 +1306,166 @@ async function fetchRemoteBackupFile(cfg){
   catch(e) { throw new Error('Plik backupu na GitHubie jest uszkodzony (nieprawidłowy JSON).'); }
   return { sha:file.sha, envelope };
 }
+async function uploadBackupData(cfg, remote, opts){
+  opts = opts || {};
+  const seqAtStart = localChangeSeq;
+  const envelope = await encryptBackupData(JSON.parse(JSON.stringify(db)), backupPassword(cfg));
+  const body = {
+    message: `MedPro2.0 encrypted backup ${envelope.createdAt}`,
+    content: utf8ToB64(JSON.stringify(envelope, null, 2)),
+    branch: cfg.branch
+  };
+  if (remote && remote.sha) body.sha = remote.sha;
+  const result = await githubRequest(cfg, githubContentsUrl(cfg).split('?')[0], { method:'PUT', body });
+  const now = new Date().toISOString();
+  cfg.lastSha = (result && result.content && result.content.sha) || '';
+  cfg.lastKnownRemoteSha = cfg.lastSha;
+  cfg.lastSuccessAt = now;
+  cfg.lastUploadedAt = now;
+  cfg.lastSyncAt = now;
+  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = '';
+  cfg.lastError = '';
+  if (localChangeSeq !== seqAtStart) {
+    cfg.localDirty = true; cfg.pending = true;
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    scheduleAutoBackup(5000);
+  } else {
+    cfg.localDirty = false; cfg.pending = false;
+    saveBackupCfg(cfg); updateBackupStatusUi();
+  }
+  if (opts.toast) toast(opts.toast);
+  return true;
+}
+async function downloadBackupData(cfg, remote, opts){
+  opts = opts || {};
+  const seqAtStart = localChangeSeq;
+  const data = validateDbShape(await decryptBackupEnvelope(remote.envelope, backupPassword(cfg)));
+  if (localChangeSeq !== seqAtStart && !opts.force) {
+    cfg.conflict = true; cfg.pending = true;
+    cfg.conflictRemoteSha = remote.sha;
+    cfg.conflictRemoteCreatedAt = remote.envelope.createdAt || '';
+    cfg.lastError = 'Konflikt synchronizacji: dane zmieniły się na tym urządzeniu podczas pobierania. Wybierz wersję w sekcji backupu.';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    return false;
+  }
+  suppressAutoBackup = true;
+  db = data;
+  saveDb({ fromSync:true });
+  suppressAutoBackup = false;
+  const now = new Date().toISOString();
+  cfg.lastSha = remote.sha;
+  cfg.lastKnownRemoteSha = remote.sha;
+  cfg.lastDownloadedAt = now;
+  cfg.lastSyncAt = now;
+  cfg.localDirty = false; cfg.pending = false;
+  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = '';
+  cfg.lastError = '';
+  saveBackupCfg(cfg);
+  render();
+  if (opts.toast) toast(opts.toast);
+  return true;
+}
+function setSyncConflict(cfg, remote, manual){
+  cfg.conflict = true; cfg.pending = true;
+  cfg.conflictRemoteSha = remote ? remote.sha : '';
+  cfg.conflictRemoteCreatedAt = remote && remote.envelope ? (remote.envelope.createdAt || '') : '';
+  cfg.lastError = 'Konflikt synchronizacji: wersja na GitHubie różni się od danych na tym urządzeniu i są niewysłane zmiany. Nic nie nadpisano — wybierz wersję w sekcji „Backup i synchronizacja” (Więcej).';
+  saveBackupCfg(cfg); updateBackupStatusUi();
+  toast('Konflikt synchronizacji — wybierz wersję w zakładce Więcej');
+  if (manual && route.view !== 'more') go('more');
+  return 'conflict';
+}
+async function performSync(opts){
+  opts = opts || {};
+  const manual = !!opts.manual;
+  if (backupInProgress) { backupDirtyDuring = true; return false; }
+  const cfg = manual ? collectBackupForm() : loadBackupCfg();
+  if (!manual && !syncEnabled(cfg)) {
+    if (cfg.auto && cfg.pending) return performBackup({ manual:false });
+    return false;
+  }
+  try { validateBackupCfg(cfg, { needToken:true, needPassword:true }); }
+  catch(e) {
+    cfg.pending = true; cfg.lastError = e.message; saveBackupCfg(cfg); updateBackupStatusUi();
+    if (manual) toast(e.message);
+    return false;
+  }
+  if (!navigator.onLine) {
+    cfg.pending = true;
+    cfg.lastError = 'Brak połączenia z internetem — synchronizacja poczeka i wykona się po powrocie połączenia.';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    if (manual) toast('Offline — synchronizacja wykona się po powrocie połączenia');
+    return false;
+  }
+  backupInProgress = true;
+  lastSyncAttemptAt = Date.now();
+  try {
+    await assertBackupRepoPrivate(cfg);
+    const remote = await fetchRemoteBackupFile(cfg);
+    if (!remote) {
+      await uploadBackupData(cfg, null, { toast: manual ? 'Wysłano dane na GitHub (pierwszy backup)' : 'Automatyczny backup zapisany' });
+      return 'uploaded';
+    }
+    const knownSha = cfg.lastKnownRemoteSha || cfg.lastSha || '';
+    if (remote.sha === knownSha) {
+      if (cfg.localDirty || cfg.pending) {
+        await uploadBackupData(cfg, remote, { toast: manual ? 'Wysłano zmiany na GitHub' : 'Automatyczny backup zapisany' });
+        return 'uploaded';
+      }
+      cfg.lastSyncAt = new Date().toISOString();
+      cfg.conflict = false; cfg.lastError = '';
+      saveBackupCfg(cfg); updateBackupStatusUi();
+      if (manual) toast('Dane są już zsynchronizowane');
+      return 'up-to-date';
+    }
+    /* Zdalny plik inny niż ostatnio znany na tym urządzeniu. */
+    if (isDbEmpty()) {
+      const ok = await downloadBackupData(cfg, remote, { toast:'Pobrano dane z GitHuba na to urządzenie' });
+      return ok ? 'downloaded' : 'conflict';
+    }
+    if (!cfg.localDirty && knownSha) {
+      const ok = await downloadBackupData(cfg, remote, { toast:'Pobrano nowsze dane z innego urządzenia' });
+      return ok ? 'downloaded' : 'conflict';
+    }
+    return setSyncConflict(cfg, remote, manual);
+  } catch(e) {
+    cfg.pending = true; cfg.lastError = e.message || 'Nie udało się zsynchronizować danych.';
+    saveBackupCfg(cfg); updateBackupStatusUi();
+    if (manual) toast(cfg.lastError);
+    return false;
+  } finally {
+    backupInProgress = false;
+    if (backupDirtyDuring) { backupDirtyDuring = false; scheduleAutoBackup(5000); }
+  }
+}
+async function resolveSyncConflict(choice){
+  const cfg = collectBackupForm();
+  try {
+    validateBackupCfg(cfg, { needToken:true, needPassword:true });
+    if (!navigator.onLine) throw new Error('Brak połączenia z internetem — rozwiązanie konfliktu wymaga GitHuba.');
+    const remoteDate = fmtDateTime(cfg.conflictRemoteCreatedAt);
+    const localDate = fmtDateTime(cfg.lastLocalChangeAt);
+    const question = choice === 'remote'
+      ? `Pobrać wersję z GitHuba (${remoteDate}) i nadpisać dane na tym urządzeniu (ostatnia zmiana: ${localDate})?`
+      : `Wysłać wersję z tego urządzenia (ostatnia zmiana: ${localDate}) i nadpisać wersję na GitHubie (${remoteDate})?`;
+    if (!confirm(question)) { toast('Anulowano — obie wersje bez zmian'); return false; }
+    await assertBackupRepoPrivate(cfg);
+    const remote = await fetchRemoteBackupFile(cfg);
+    if (!remote) throw new Error('W repozytorium backupu nie ma pliku backupu.');
+    if (choice === 'remote') {
+      const ok = await downloadBackupData(cfg, remote, { force:true, toast:'Pobrano wersję z GitHuba' });
+      if (ok) go('dashboard');
+      return ok;
+    }
+    await uploadBackupData(cfg, remote, { toast:'Wysłano wersję z tego urządzenia na GitHub' });
+    render();
+    return true;
+  } catch(e) {
+    cfg.lastError = e.message; saveBackupCfg(cfg); updateBackupStatusUi();
+    toast(e.message);
+    return false;
+  }
+}
 async function performBackup(opts){
   opts = opts || {};
   const manual = !!opts.manual;
@@ -1269,35 +1489,22 @@ async function performBackup(opts){
     await assertBackupRepoPrivate(cfg);
     const remote = await fetchRemoteBackupFile(cfg);
     const remoteSha = remote ? remote.sha : '';
-    const conflict = !!cfg.lastSha && remoteSha !== cfg.lastSha;
+    const knownSha = cfg.lastKnownRemoteSha || cfg.lastSha || '';
+    const conflict = !!remote && !!knownSha && remoteSha !== knownSha;
     if (conflict && !opts.force) {
-      cfg.conflict = true; cfg.pending = true;
-      cfg.lastError = 'Konflikt: plik backupu na GitHubie zmienił się od ostatniego backupu z tego urządzenia (np. backup z innego telefonu). Automatyczny zapis wstrzymany, aby niczego nie nadpisać.';
-      saveBackupCfg(cfg); updateBackupStatusUi();
-      if (!manual) { toast('Backup wstrzymany: konflikt wersji na GitHubie'); return false; }
-      if (!confirm('Plik backupu na GitHubie zmienił się od ostatniego backupu z tego urządzenia. Nadpisać go danymi z tego telefonu?')) {
-        toast('Backup anulowany — wersja na GitHubie bez zmian');
+      if (!manual) return setSyncConflict(cfg, remote, false) === 'conflict' ? false : false;
+      if (!confirm('Plik backupu na GitHubie zmienił się od ostatniego backupu z tego urządzenia (np. synchronizacja z PC/telefonu). Nadpisać go danymi z tego urządzenia? Bezpieczniej: anuluj i użyj „Synchronizuj teraz”.')) {
+        setSyncConflict(cfg, remote, true);
+        toast('Backup anulowany — wybierz wersję w sekcji synchronizacji');
         return false;
       }
     }
-    const envelope = await encryptBackupData(JSON.parse(JSON.stringify(db)), backupPassword(cfg));
-    const body = {
-      message: `MedPro2.0 encrypted backup ${envelope.createdAt}`,
-      content: utf8ToB64(JSON.stringify(envelope, null, 2)),
-      branch: cfg.branch
-    };
-    if (remoteSha) body.sha = remoteSha;
-    const result = await githubRequest(cfg, githubContentsUrl(cfg).split('?')[0], { method:'PUT', body });
-    cfg.lastSha = (result && result.content && result.content.sha) || '';
-    cfg.lastSuccessAt = new Date().toISOString();
-    cfg.pending = false; cfg.conflict = false; cfg.lastError = '';
-    saveBackupCfg(cfg); updateBackupStatusUi();
-    toast(manual ? 'Zaszyfrowany backup zapisany na GitHubie' : 'Automatyczny backup zapisany');
+    await uploadBackupData(cfg, remote, { toast: manual ? 'Zaszyfrowany backup zapisany na GitHubie' : 'Automatyczny backup zapisany' });
     return true;
   } catch(e) {
     cfg.pending = true; cfg.lastError = e.message || 'Nie udało się wykonać backupu.';
     saveBackupCfg(cfg); updateBackupStatusUi();
-    toast(cfg.lastError);
+    if (manual) toast(cfg.lastError);
     return false;
   } finally {
     backupInProgress = false;
@@ -1310,20 +1517,47 @@ function scheduleAutoBackup(delay){
   if (!cfg.auto) return;
   if (!cfg.pending) { cfg.pending = true; saveBackupCfg(cfg); }
   clearTimeout(backupTimer);
-  backupTimer = setTimeout(() => { performBackup({ manual:false }); },
-    delay === undefined ? BACKUP_DEBOUNCE_MS : delay);
+  backupTimer = setTimeout(() => {
+    if (syncEnabled(loadBackupCfg())) performSync({ manual:false, reason:'change' });
+    else performBackup({ manual:false });
+  }, delay === undefined ? BACKUP_DEBOUNCE_MS : delay);
 }
 function maybeAutoBackupPending(){
   const cfg = loadBackupCfg();
-  if (cfg.auto && cfg.pending) scheduleAutoBackup(3000);
+  if (syncEnabled(cfg)) scheduleSyncCheck(2500);
+  else if (cfg.auto && cfg.pending) scheduleAutoBackup(3000);
+}
+function scheduleSyncCheck(delay){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    const cfg = loadBackupCfg();
+    const modalOpen = document.getElementById('modalRoot') && document.getElementById('modalRoot').innerHTML;
+    if (modalOpen) { scheduleSyncCheck(30000); return; }
+    if (syncEnabled(cfg) && navigator.onLine && cfg.token && backupPassword(cfg)) {
+      performSync({ manual:false, reason:'check' });
+    }
+  }, delay === undefined ? 1500 : delay);
+}
+function startSyncWatchers(){
+  window.addEventListener('online', () => { updateNetBadge(); scheduleSyncCheck(1200); maybeAutoBackupPending(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastSyncAttemptAt > 15000) scheduleSyncCheck(800);
+  });
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastSyncAttemptAt > 15000) scheduleSyncCheck(800);
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') scheduleSyncCheck(0);
+  }, 60000);
 }
 function saveBackupSettings(){
   const cfg = collectBackupForm();
   try { validateBackupCfg(cfg, {}); }
   catch(e) { toast(e.message); return; }
-  toast(cfg.auto ? 'Zapisano ustawienia — automatyczny backup włączony' : 'Zapisano ustawienia backupu');
+  toast(syncEnabled(cfg)
+    ? 'Zapisano ustawienia — synchronizacja włączona. Kliknij „Synchronizuj teraz”, aby połączyć to urządzenie.'
+    : (cfg.auto ? 'Zapisano ustawienia — automatyczny backup włączony' : 'Zapisano ustawienia backupu'));
   render();
-  if (cfg.auto && cfg.pending) scheduleAutoBackup(3000);
 }
 function removeBackupToken(){
   const cfg = collectBackupForm();
@@ -1342,7 +1576,7 @@ async function checkBackupConnection(){
     cfg.lastCheckAt = new Date().toISOString();
     cfg.lastCheckMsg = remote
       ? `repozytorium prywatne, plik backupu istnieje (z ${fmtDateTime(remote.envelope.createdAt)})`
-      : 'repozytorium prywatne, pliku backupu jeszcze nie ma — utworzy go pierwszy backup';
+      : 'repozytorium prywatne, pliku backupu jeszcze nie ma — utworzy go pierwsza synchronizacja/backup';
     cfg.lastError = '';
     saveBackupCfg(cfg); updateBackupStatusUi();
     toast('Połączenie OK: ' + cfg.lastCheckMsg);
@@ -1361,26 +1595,31 @@ async function restoreBackup(){
     if (!navigator.onLine) throw new Error('Brak połączenia z internetem — przywracanie wymaga pobrania backupu z GitHuba.');
     await assertBackupRepoPrivate(cfg);
     const remote = await fetchRemoteBackupFile(cfg);
-    if (!remote) throw new Error('W repozytorium backupu nie ma jeszcze pliku backupu. Najpierw wykonaj „Backup teraz”.');
+    if (!remote) throw new Error('W repozytorium backupu nie ma jeszcze pliku backupu. Najpierw wykonaj „Synchronizuj teraz” albo „Backup teraz”.');
     const data = validateDbShape(await decryptBackupEnvelope(remote.envelope, backupPassword(cfg)));
     const summary = `podopieczni: ${data.clients.length}, pomiary: ${data.measurements.length}, treningi: ${data.sessions.length}`;
     if (!confirm(`Przywrócić backup z ${fmtDateTime(remote.envelope.createdAt)} (${summary})? Obecne dane na tym urządzeniu zostaną zastąpione.`)) {
       toast('Przywracanie anulowane');
-      return;
+      return false;
     }
     suppressAutoBackup = true;
     db = data;
-    saveDb();
+    saveDb({ fromSync:true });
     suppressAutoBackup = false;
-    cfg.lastSha = remote.sha;
-    cfg.pending = false; cfg.conflict = false; cfg.lastError = '';
+    const now = new Date().toISOString();
+    cfg.lastSha = remote.sha; cfg.lastKnownRemoteSha = remote.sha;
+    cfg.lastDownloadedAt = now; cfg.lastSyncAt = now;
+    cfg.localDirty = false; cfg.pending = false; cfg.conflict = false;
+    cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = ''; cfg.lastError = '';
     saveBackupCfg(cfg);
     go('dashboard');
     toast('Przywrócono dane z zaszyfrowanego backupu');
+    return true;
   } catch(e) {
     cfg.lastError = e.message;
     saveBackupCfg(cfg); updateBackupStatusUi();
     toast(e.message);
+    return false;
   }
 }
 
@@ -1415,12 +1654,20 @@ function viewMore(){
       <dt>Własne ćwiczenia</dt><dd>${db.customExercises.length}</dd>
     </dl>
   </div>
-  <h2 class="sec">Instalacja na telefonie i offline</h2>
-  <div class="card"><p>1. Otwórz aplikację w przeglądarce telefonu (przez lokalny serwer lub hosting HTTPS).</p>
-  <p>2. Wybierz „Dodaj do ekranu głównego” / „Zainstaluj aplikację”.</p>
-  <p>3. Po pierwszym wczytaniu aplikacja działa offline (service worker). Linki wideo do YouTube wymagają internetu.</p>
-  <p class="muted small">MedPro2.0 jest aplikacją wyłącznie dla trenera. Dane pacjentów zostają na urządzeniu;
-    jedyny wyjątek to opcjonalny, zaszyfrowany backup do Twojego prywatnego repozytorium GitHub powyżej.</p></div>`;
+  <h2 class="sec">Telefon i PC – jedna aplikacja</h2>
+  <div class="card">
+  <p>To ta sama aplikacja na obu urządzeniach: na telefonie układ mobilny z dolną nawigacją,
+    na PC układ desktopowy z menu bocznym i szerszymi listami.</p>
+  <p>1. Otwórz ten sam adres aplikacji na telefonie i na PC (hosting HTTPS albo lokalny serwer).</p>
+  <p>2. Na telefonie wybierz „Dodaj do ekranu głównego”, na PC „Zainstaluj aplikację” w przeglądarce.</p>
+  <p>3. Na obu urządzeniach wpisz ten sam token GitHub i to samo hasło szyfrowania w sekcji
+    „Backup i synchronizacja” powyżej, włącz automatyczną synchronizację i kliknij „Synchronizuj teraz”.</p>
+  <p>4. Po pierwszym wczytaniu aplikacja działa offline. Zmiany offline wyślą się po powrocie internetu,
+    a nowsze dane z drugiego urządzenia pobiorą się automatycznie. Linki wideo do YouTube wymagają internetu.</p>
+  <p class="muted small">Synchronizacja działa przez zaszyfrowany plik, nie w czasie rzeczywistym —
+    najlepiej nie edytuj tych samych danych równocześnie na PC i telefonie. Przy konflikcie aplikacja
+    zapyta, którą wersję zachować. Dane pacjentów poza urządzeniami istnieją wyłącznie jako zaszyfrowany
+    plik w Twoim prywatnym repozytorium GitHub.</p></div>`;
 }
 function exportData(){
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
@@ -1496,7 +1743,8 @@ window.App={
   sessionForm, saveSession, deleteSession,
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
-  saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup,
+  saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
+  syncNow:()=>performSync({manual:true}),
   backupNow:()=>performBackup({manual:true}),
   clientSearch:(v)=>{ui.clientQ=v;document.getElementById('clientList').innerHTML=clientListHtml();},
   exSearch:(v)=>{ui.exQ=v;document.getElementById('exerciseList').innerHTML=exerciseListHtml();},
@@ -1513,10 +1761,10 @@ function updateNetBadge(){
   const el=document.getElementById('netBadge');
   el.textContent=navigator.onLine?'Online • offline-ready':'Offline – dane lokalne';
 }
-window.addEventListener('online',()=>{ updateNetBadge(); maybeAutoBackupPending(); });
 window.addEventListener('offline',updateNetBadge);
 updateNetBadge();
 render();
+startSyncWatchers();
 maybeAutoBackupPending();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
