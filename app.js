@@ -85,9 +85,9 @@ let db = loadDb();
 let route = { view:'dashboard', clientId:null, tab:'pomiary' };
 let ui = { period:'month', measChart:'weight', testChart:'', progExercise:'', exQ:'', exCat:'', exMuscle:'', exEquip:'', clientQ:'' };
 
-function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[] }; }
+function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[], notes:[] }; }
 function loadDb(){
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) return Object.assign(emptyDb(), JSON.parse(raw)); } catch(e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw){ const d=Object.assign(emptyDb(), JSON.parse(raw)); d.notes ||= []; return d; } } catch(e) {}
   return emptyDb();
 }
 let localChangeSeq = 0;
@@ -569,6 +569,9 @@ function viewDashboard(){
     <p class="muted">Albo wczytaj dane przykładowe, żeby od razu zobaczyć wykresy, diagram bólu i raport PDF.</p>
     <div class="actions"><button class="btn" onclick="App.clientForm()">Dodaj podopiecznego</button>
     <button class="btn secondary" onclick="App.loadSample()">Wczytaj dane przykładowe</button></div></div>`:''}
+  ${remindersHtml()}
+  ${todaySessions.length?`<h2 class="sec">Treningi na dziś</h2>
+  <div class="list">${todaySessions.map((x)=>sessionCard(x,true)).join('')}</div>`:''}
   <h2 class="sec">Podopieczni – szybki dostęp</h2>
   <div class="list">${db.clients.slice(0,5).map(clientRow).join('') || '<div class="empty">Brak podopiecznych.</div>'}</div>
   <h2 class="sec">Ostatnia aktywność</h2>
@@ -596,7 +599,7 @@ function clientListHtml(){
   return list.map(clientRow).join('') || '<div class="empty">Nie znaleziono podopiecznych.</div>';
 }
 function clientForm(id){
-  const c = id ? clientById(id) : {name:'',goal:'',phone:'',notes:'',medical:''};
+  const c = id ? clientById(id) : {name:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
   openModal(`<h2>${id?'Edytuj podopiecznego':'Nowy podopieczny'}</h2>
   <form onsubmit="return App.saveClient(event,'${id||''}')">
     <label>Imię i nazwisko *<input name="name" required value="${esc(c.name)}" autocomplete="name"></label>
@@ -604,13 +607,17 @@ function clientForm(id){
     <label>Telefon (opcjonalnie)<input name="phone" type="tel" value="${esc(c.phone)}"></label>
     <label>Przeciwwskazania / uwagi medyczne<textarea name="medical" placeholder="Urazy, choroby, leki, zalecenia lekarza…">${esc(c.medical)}</textarea></label>
     <label>Uwagi własne<textarea name="notes">${esc(c.notes)}</textarea></label>
+    <div class="form-grid">
+      <label>Pakiet treningów (liczba, opcjonalnie)<input name="packageSize" type="number" min="0" step="1" value="${c.packageSize??''}" placeholder="np. 12"></label>
+      <label>Data końca pakietu (opcjonalnie)<input name="packageEnd" type="date" value="${esc(c.packageEnd||'')}"></label>
+    </div>
     <div class="actions"><button class="btn" type="submit">Zapisz</button>
     ${id?`<button class="btn danger" type="button" onclick="App.deleteClient('${id}')">Usuń podopiecznego</button>`:''}</div>
   </form>`);
 }
 function saveClient(ev,id){
   ev.preventDefault(); const f = new FormData(ev.target);
-  const data = {name:f.get('name').trim(),goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim()};
+  const data = {name:f.get('name').trim(),goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim(),packageSize:num(f.get('packageSize')),packageEnd:f.get('packageEnd')||''};
   if (id) Object.assign(clientById(id), data);
   else { const c = {id:uid(),createdAt:today(),reportNotes:'',...data}; db.clients.push(c); route.clientId = c.id; route.view='client'; route.tab='pomiary'; }
   saveDb(); closeModal(); render(); toast('Zapisano podopiecznego'); return false;
@@ -623,17 +630,19 @@ function deleteClient(id){
   db.sessions = db.sessions.filter((x)=>x.clientId!==id);
   db.painEntries = db.painEntries.filter((x)=>x.clientId!==id);
   db.testEntries = db.testEntries.filter((x)=>x.clientId!==id);
+  db.notes = (db.notes||[]).filter((x)=>x.clientId!==id);
   saveDb(); closeModal(); go('clients'); toast('Usunięto podopiecznego');
 }
 function viewClient(){
   const c = clientById(route.clientId);
   if (!c) return '<div class="empty">Nie znaleziono podopiecznego.</div>';
-  const tabs = [['pomiary','Pomiary'],['treningi','Treningi'],['testy','Testy'],['bol','Ból'],['raport','Raport']];
+  const tabs = [['pomiary','Pomiary'],['treningi','Treningi'],['testy','Testy'],['bol','Ból'],['notatki','Notatki'],['raport','Raport']];
   let body = '';
   if (route.tab==='pomiary') body = tabMeasurements(c);
   else if (route.tab==='treningi') body = tabClientTrainings(c);
   else if (route.tab==='testy') body = tabTests(c);
   else if (route.tab==='bol') body = tabPain(c);
+  else if (route.tab==='notatki') body = tabNotes(c);
   else body = tabReport(c);
   return `<button class="btn ghost" onclick="App.go('clients')">‹ Podopieczni</button>
   <div class="card"><div style="display:flex;gap:13px;align-items:center">
@@ -974,6 +983,7 @@ function renderPickerList(){
     </button>`).join('')}`).join('');
 }
 
+let exerciseRowClientId='';
 function exerciseRowHtml(e={}){
   return `<div class="exercise-row">
     <label>Ćwiczenie</label>
@@ -988,6 +998,7 @@ function exerciseRowHtml(e={}){
       <label>Tempo<input class="ex-tempo" type="text" placeholder="np. 3-1-1" value="${esc(e.tempo||'')}"></label>
     </div>
     <label>Uwagi techniczne / prewencja<input class="ex-notes" type="text" value="${esc(e.notes||'')}" placeholder="np. kolana na zewnątrz, bez bólu barku"></label>
+    ${exerciseRowClientId&&e.exerciseId?suggestionHtml(exerciseRowClientId,e.exerciseId,''):''}
     <button type="button" class="btn danger small" onclick="this.closest('.exercise-row').remove()">Usuń ćwiczenie z treningu</button>
   </div>`;
 }
@@ -1007,6 +1018,7 @@ function templateCard(t){
     <div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>`).join('')}</div>
     <div class="actions">
       <button class="btn small" onclick="App.assignForm('${t.id}')">Przypisz podopiecznym</button>
+      <button class="btn secondary small" onclick="App.printWorkoutCard('template','${t.id}')">Karta dla podopiecznego</button>
       <button class="btn secondary small" onclick="App.templateForm('${t.id}')">Edytuj</button>
       <button class="btn danger small" onclick="App.deleteTemplate('${t.id}')">Usuń</button></div></div>`;
 }
@@ -1018,7 +1030,9 @@ function sessionCard(s, showClient){
     <div>${(s.exercises||[]).map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>`).join('')}</div>
     ${s.notes?`<p class="muted small">${esc(s.notes)}</p>`:''}
     <div class="actions">
-      ${s.status!=='done'?`<button class="btn small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Zarejestruj wykonanie</button>`:''}
+      ${s.status!=='done'?`<button class="btn small" onclick="App.startLive('${s.id}')">▶ Trening na żywo</button>
+      <button class="btn secondary small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Zarejestruj wykonanie</button>`:''}
+      <button class="btn secondary small" onclick="App.printWorkoutCard('session','${s.id}')">Karta dla podopiecznego</button>
       <button class="btn secondary small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Edytuj</button>
       <button class="btn danger small" onclick="App.deleteSession('${s.id}')">Usuń</button></div></div>`;
 }
@@ -1054,6 +1068,7 @@ function viewTrainings(){
   <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
   <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
   ${progressionHtml(null)}
+  ${builtinPlansHtml()}
   <h2 class="sec">Szablony treningów</h2>
   <div class="list">${db.templates.map(templateCard).join('')||'<div class="empty">Brak szablonów. Utwórz pierwszy trening z biblioteki ćwiczeń.</div>'}</div>
   <h2 class="sec">Zaplanowane</h2>
@@ -1072,6 +1087,7 @@ function tabClientTrainings(c){
 }
 function templateForm(id, presetExerciseId){
   const t=id?db.templates.find((x)=>x.id===id):{name:'',description:'',exercises:presetExerciseId?[{exerciseId:presetExerciseId,sets:3,reps:10}]:[{}]};
+  exerciseRowClientId='';
   openModal(`<h2>${id?'Edytuj szablon treningu':'Nowy szablon treningu'}</h2>
   <form onsubmit="return App.saveTemplate(event,'${id||''}')">
     <label>Nazwa treningu *<input name="name" required value="${esc(t.name)}" placeholder="np. FBW A – siła + kinezyterapia kolana"></label>
@@ -1113,6 +1129,7 @@ function assignTemplate(ev,templateId){
 }
 function sessionForm(cid,id){
   const s=id?db.sessions.find((x)=>x.id===id):{clientId:cid||'',date:today(),name:'',status:'done',exercises:[{}],notes:''};
+  exerciseRowClientId=s.clientId||cid||'';
   openModal(`<h2>${id?'Edytuj / zarejestruj trening':'Zarejestruj trening'}</h2>
   <p class="muted small">Wpisz rzeczywisty ciężar i powtórzenia – na tej podstawie liczy się progresja.</p>
   <form onsubmit="return App.saveSession(event,'${id||''}')">
@@ -2083,6 +2100,375 @@ function loadSample(){
   saveDb(); go('dashboard'); toast('Wczytano dane przykładowe');
 }
 
+
+/* ---------- Progresja automatyczna + ostatnie wykonanie ---------- */
+function parseRir(v){
+  if(v===null||v===undefined||v==='') return null;
+  const m=String(v).match(/-?\d+(?:[.,]\d+)?/);
+  if(!m) return null;
+  let n=parseFloat(m[0].replace(',','.'));
+  if(/rpe/i.test(String(v))) n=10-n; /* RPE 8 = RIR 2 */
+  return Number.isFinite(n)?n:null;
+}
+function lastExercisePerformance(clientId, exerciseId, excludeSessionId){
+  const sessions=clientSessions(clientId).filter((s)=>s.status==='done' && s.id!==excludeSessionId);
+  for(let i=sessions.length-1;i>=0;i--){
+    const e=(sessions[i].exercises||[]).find((x)=>x.exerciseId===exerciseId);
+    if(e) return {session:sessions[i], exercise:e};
+  }
+  return null;
+}
+function progressionSuggestion(clientId, exerciseId, excludeSessionId){
+  const last=lastExercisePerformance(clientId,exerciseId,excludeSessionId);
+  if(!last) return null;
+  const e=last.exercise, ex=exById(exerciseId);
+  const weight=Number(e.weight)||0, reps=Number(e.reps)||0, rir=parseRir(e.rir);
+  const equip=(ex&&ex.equipment)||'';
+  const loadable=/sztanga|maszyna|suwnica|wyciąg|hantl|kettlebell/i.test(equip);
+  const lastLabel=`Ostatnio: ${weight?fmt(weight)+' kg × ':''}${reps} powt.${rir!==null?', RIR '+fmt(rir,0):''} (${fmtDate(last.session.date)})`;
+  let text, kind='keep';
+  if(rir!==null && rir>=2){
+    kind='up';
+    text=loadable&&weight?`Sugestia: +2,5 kg → ${fmt(weight+2.5)} kg (zapas RIR ${fmt(rir,0)})`
+                          :`Sugestia: +1–2 powtórzenia → ${reps+1}–${reps+2} (zapas RIR ${fmt(rir,0)})`;
+  } else if(rir!==null && rir<=0 && reps<=5){
+    kind='down';
+    text=loadable&&weight>2.5?`Sugestia: utrzymaj albo −2,5 kg → ${fmt(weight-2.5)} kg (RIR 0, mało powtórzeń)`
+                              :'Sugestia: utrzymaj obciążenie i dobuduj powtórzenia (RIR 0)';
+  } else if(rir!==null && rir<=0){
+    text='Sugestia: utrzymaj ciężar, celuj w +1 powtórzenie (RIR 0)';
+  } else {
+    text='Sugestia: utrzymaj ciężar i dobuduj powtórzenie, aż RIR ≥ 2';
+  }
+  return {lastLabel, text, kind, weight, reps, rir};
+}
+function suggestionHtml(clientId, exerciseId, excludeSessionId){
+  const s=progressionSuggestion(clientId,exerciseId,excludeSessionId);
+  if(!s) return '';
+  return `<div class="prog-hint ${s.kind}"><span>${esc(s.lastLabel)}</span><b>${esc(s.text)}</b></div>`;
+}
+
+/* ---------- Przypomnienia „Do ogarnięcia dziś” ---------- */
+function daysAgo(iso){ return Math.floor((new Date(today()+'T12:00:00')-new Date(iso+'T12:00:00'))/864e5); }
+function reminders(){
+  const out=[];
+  const t=today();
+  db.sessions.filter((s)=>s.status!=='done' && s.date===t).forEach((s)=>
+    out.push({clientId:s.clientId,tab:'treningi',icon:'▶',cls:'good',text:`Trening dziś: ${clientById(s.clientId)?.name||''} – ${s.name||'Trening'}`}));
+  db.sessions.filter((s)=>s.status!=='done' && s.date<t).forEach((s)=>
+    out.push({clientId:s.clientId,tab:'treningi',icon:'!',cls:'bad',text:`Zaległy trening (${fmtDate(s.date)}): ${clientById(s.clientId)?.name||''} – ${s.name||'Trening'}`}));
+  db.clients.forEach((c)=>{
+    const ms=clientMeasurements(c.id), lastM=ms[ms.length-1];
+    if(!lastM) out.push({clientId:c.id,tab:'pomiary',icon:'◎',cls:'warn',text:`${c.name}: brak pomiarów – zrób pierwszy pomiar`});
+    else if(daysAgo(lastM.date)>30) out.push({clientId:c.id,tab:'pomiary',icon:'◎',cls:'warn',text:`${c.name}: ostatni pomiar ${daysAgo(lastM.date)} dni temu (${fmtDate(lastM.date)})`});
+    const done=clientSessions(c.id).filter((s)=>s.status==='done');
+    const lastS=done[done.length-1];
+    if(lastS && daysAgo(lastS.date)>14) out.push({clientId:c.id,tab:'treningi',icon:'◷',cls:'warn',text:`${c.name}: ostatni wykonany trening ${daysAgo(lastS.date)} dni temu`});
+    const vasRecent=[...clientPain(c.id).filter((p)=>daysAgo(p.date)<=14).map((p)=>p.vas),
+                     ...ms.filter((m)=>daysAgo(m.date)<=14).map((m)=>m.vas)]
+                     .filter((v)=>v!==null&&v!==undefined);
+    const maxVas=vasRecent.length?Math.max(...vasRecent):null;
+    if(maxVas!==null && maxVas>=7) out.push({clientId:c.id,tab:'bol',icon:'♥',cls:'bad',text:`${c.name}: wysoki ból VAS ${fmt(maxVas,0)}/10 w ostatnich 14 dniach`});
+    const pack=Number(c.packageSize)||0;
+    if(pack>0){
+      const used=done.length, pct=Math.round(used/pack*100);
+      if(used>=pack) out.push({clientId:c.id,tab:'treningi',icon:'▣',cls:'bad',text:`${c.name}: pakiet wykorzystany (${used}/${pack} treningów)`});
+      else if(pct>=80) out.push({clientId:c.id,tab:'treningi',icon:'▣',cls:'warn',text:`${c.name}: pakiet na wykończeniu (${used}/${pack}, ${pct}%)`});
+    }
+    if(c.packageEnd){
+      const left=-daysAgo(c.packageEnd);
+      if(left<0) out.push({clientId:c.id,tab:'treningi',icon:'▣',cls:'bad',text:`${c.name}: pakiet skończył się ${fmtDate(c.packageEnd)}`});
+      else if(left<=7) out.push({clientId:c.id,tab:'treningi',icon:'▣',cls:'warn',text:`${c.name}: koniec pakietu za ${left} ${left===1?'dzień':'dni'} (${fmtDate(c.packageEnd)})`});
+    }
+  });
+  return out;
+}
+function remindersHtml(){
+  const list=reminders();
+  if(!db.clients.length) return '';
+  return `<h2 class="sec">Do ogarnięcia dziś${list.length?` (${list.length})`:''}</h2>
+  <div class="list">${list.length?list.map((r)=>`<button class="row-item" onclick="App.go('client','${r.clientId}','${r.tab}')">
+    <span class="rem-ico ${r.cls}">${r.icon}</span><span class="grow"><span class="title" style="font-weight:600">${esc(r.text)}</span></span><span aria-hidden="true">›</span></button>`).join('')
+    :'<div class="empty">Wszystko ogarnięte – brak zaległości, pomiarów i wysokiego VAS. ✓</div>'}</div>`;
+}
+
+/* ---------- Notatki głosowe / tekstowe ---------- */
+const clientNotes=(cid)=>(db.notes||[]).filter((n)=>n.clientId===cid).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id)));
+let recognition=null, recognizing=false;
+function tabNotes(c){
+  const notes=clientNotes(c.id);
+  const supported=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  return `<div class="card"><div class="title">Nowa notatka</div>
+    ${supported?`<p class="muted small">Dotknij mikrofon i dyktuj po polsku. Dyktowanie w Chrome wymaga internetu; bez sieci wpisz notatkę ręcznie.</p>
+    <div class="actions"><button class="btn" id="micBtn" onclick="App.toggleDictation('${c.id}')">🎙 Dyktuj notatkę</button></div>`
+    :`<p class="muted small">Ta przeglądarka nie obsługuje dyktowania – wpisz notatkę ręcznie. (Dyktowanie działa w Chrome i wymaga internetu.)</p>`}
+    <label>Treść notatki<textarea id="noteText" placeholder="np. Ból barku 3/10 przy wyciskaniu, następnym razem landmine zamiast sztangi…"></textarea></label>
+    <div class="actions"><button class="btn secondary" onclick="App.saveNote('${c.id}')">Zapisz notatkę</button></div></div>
+  <h2 class="sec">Notatki (${notes.length})</h2>
+  <div class="list">${notes.map((n)=>`<div class="card">
+    <div style="display:flex;justify-content:space-between;gap:10px"><b>${fmtDate(String(n.date).slice(0,10))}</b>
+    <span class="muted small">${esc(String(n.date).slice(11,16))}</span></div>
+    <p style="margin:8px 0">${esc(n.text)}</p>
+    <div class="actions"><button class="btn danger small" onclick="App.deleteNote('${n.id}')">Usuń notatkę</button></div></div>`).join('')
+    ||'<div class="empty">Brak notatek. Podyktuj pierwszą po treningu.</div>'}</div>`;
+}
+function toggleDictation(cid){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const btn=document.getElementById('micBtn'), ta=document.getElementById('noteText');
+  if(!SR){ toast('Brak obsługi dyktowania w tej przeglądarce'); return; }
+  if(recognizing && recognition){ recognition.stop(); return; }
+  recognition=new SR();
+  recognition.lang='pl-PL'; recognition.interimResults=true; recognition.continuous=true;
+  const base=ta.value?ta.value.trim()+' ':'';
+  recognition.onresult=(ev)=>{
+    let txt='';
+    for(const r of ev.results) txt+=r[0].transcript;
+    ta.value=base+txt;
+  };
+  recognition.onerror=(ev)=>{ toast(ev.error==='not-allowed'?'Brak zgody na mikrofon':'Błąd dyktowania: '+ev.error); };
+  recognition.onend=()=>{ recognizing=false; if(btn) btn.textContent='🎙 Dyktuj notatkę'; };
+  recognizing=true;
+  if(btn) btn.textContent='⏹ Zatrzymaj dyktowanie…';
+  try{ recognition.start(); }catch(e){ recognizing=false; toast('Nie udało się uruchomić mikrofonu'); }
+}
+function saveNote(cid){
+  const ta=document.getElementById('noteText');
+  const text=(ta?ta.value:'').trim();
+  if(!text){ toast('Notatka jest pusta'); return; }
+  if(recognizing && recognition) recognition.stop();
+  db.notes=db.notes||[];
+  db.notes.push({id:uid(),clientId:cid,date:new Date().toISOString().slice(0,16),text});
+  saveDb(); render(); toast('Zapisano notatkę');
+}
+function deleteNote(id){
+  if(!confirm('Usunąć tę notatkę?')) return;
+  db.notes=(db.notes||[]).filter((n)=>n.id!==id);
+  saveDb(); render(); toast('Usunięto notatkę');
+}
+
+/* ---------- Gotowe plany ---------- */
+const PLAN_EX=(id,sets,reps,rest,notes)=>({exerciseId:id,sets,reps,weight:0,rir:'',rest,tempo:'',notes:notes||''});
+const BUILTIN_PLANS=[
+ {id:'plan-bark',name:'Powrót po urazie barku',desc:'Stopniowa odbudowa rotatorów i kontroli łopatki, bez bólu >3/10.',
+  trainings:[
+   {name:'Bark A – rotatory i łopatka',exercises:[PLAN_EX('kin-007',3,12,60,'Łokieć przy tułowiu, bez bólu'),PLAN_EX('kin-006',3,10,60,'Protrakcja łopatki, bark nie wędruje do ucha'),PLAN_EX('kin-005',2,10,45,'Ślizg po ścianie, żebra opuszczone'),PLAN_EX('gym-027',3,12,60,'Łokcie wysoko, ściągaj łopatki')]},
+   {name:'Bark B – siła bez bólu',exercises:[PLAN_EX('kin-009',3,10,60,'Kciuki w górę, czoło na macie'),PLAN_EX('gym-022',3,10,90),PLAN_EX('gym-013',3,8,90,'Wyciskanie w torze bez bólu'),PLAN_EX('bw-047',3,8,60,'Miednica nieruchoma')]}]},
+ {id:'plan-redukcja',name:'Redukcja / kondycja',desc:'Treningi obwodowe FBW + kondycja, wysoka objętość, krótkie przerwy.',
+  trainings:[
+   {name:'Redukcja A – FBW obwodowy',exercises:[PLAN_EX('gym-085',3,12,60),PLAN_EX('gym-022',3,12,60),PLAN_EX('bw-017',3,10,60),PLAN_EX('gym-041',3,12,60),PLAN_EX('bw-038',3,40,60,'Sekundy deski')]},
+   {name:'Redukcja B – kondycja',exercises:[PLAN_EX('gym-048',4,15,60,'Technika biodra, nie przysiad'),PLAN_EX('gym-034',3,20,60,'Kroki łącznie'),PLAN_EX('gym-088',4,30,60,'Sekundy fal linami'),PLAN_EX('gym-044',3,15,45)]},
+   {name:'Redukcja C – FBW siłowy',exercises:[PLAN_EX('gym-036',3,10,90,'Na stronę'),PLAN_EX('gym-017',3,10,90),PLAN_EX('gym-001',3,10,90),PLAN_EX('gym-016',3,10,90)]}]},
+ {id:'plan-sila',name:'Siła – podstawy',desc:'Klasyczne boje, progresja +2,5 kg przy RIR ≥ 2.',
+  trainings:[
+   {name:'Siła A – przysiad + wyciskanie',exercises:[PLAN_EX('gym-029',4,5,180,'RIR 1–2'),PLAN_EX('gym-001',4,5,180,'RIR 1–2'),PLAN_EX('gym-020',3,8,120),PLAN_EX('gym-060',2,10,60)]},
+   {name:'Siła B – ciąg + OHP',exercises:[PLAN_EX('gym-014',4,5,180,'RIR 1–2'),PLAN_EX('gym-051',4,5,180,'RIR 1–2'),PLAN_EX('gym-017',3,8,120),PLAN_EX('gym-067',2,12,60)]}]},
+ {id:'plan-kregoslup',name:'Zdrowy kręgosłup / core',desc:'Stabilizacja, mobilność piersiowa i pośladki – baza pod ból pleców.',
+  trainings:[
+   {name:'Kręgosłup A – stabilizacja',exercises:[PLAN_EX('bw-040',3,8,45,'Wydech, żebra w dół'),PLAN_EX('bw-047',3,8,45,'Na stronę'),PLAN_EX('bw-039',3,30,45,'Sekundy na stronę'),PLAN_EX('bw-031',3,12,60)]},
+   {name:'Kręgosłup B – mobilność i pośladki',exercises:[PLAN_EX('kin-027',2,10,30),PLAN_EX('kin-028',2,8,30,'Na stronę'),PLAN_EX('kin-039',3,12,45,'Na stronę'),PLAN_EX('gym-076',3,10,60,'Na stronę, bez rotacji')]}]}
+];
+function builtinPlansHtml(){
+  return `<h2 class="sec">Gotowe plany</h2>
+  <div class="list">${BUILTIN_PLANS.map((p)=>`<div class="card">
+    <div class="title">${esc(p.name)}</div>
+    <p class="muted small">${esc(p.desc)} Treningów: ${p.trainings.length}.</p>
+    <div>${p.trainings.map((t)=>`<span class="badge">${esc(t.name)} (${t.exercises.length} ćw.)</span>`).join('')}</div>
+    <div class="actions"><button class="btn small" onclick="App.usePlan('${p.id}')">Użyj planu</button></div></div>`).join('')}</div>`;
+}
+function usePlan(planId){
+  const plan=BUILTIN_PLANS.find((p)=>p.id===planId);
+  if(!plan) return;
+  plan.trainings.forEach((t)=>{
+    db.templates.push({id:uid(),name:`${t.name} (${plan.name})`,description:plan.desc,
+      exercises:t.exercises.map((e)=>{const ex=exById(e.exerciseId);return {...e,name:ex?ex.name:'Ćwiczenie'};})});
+  });
+  saveDb(); render(); toast(`Dodano plan „${plan.name}” do szablonów`);
+}
+
+/* ---------- Karta dla podopiecznego (plan domowy / do druku) ---------- */
+function workoutCardHtml(title, exercises, clientName){
+  return `<div class="report workout-card">
+    <div class="rep-head"><div><h1>MedPro2.0</h1><div class="muted">Karta treningowa</div></div>
+      <div style="text-align:right"><b>${esc(title||'Trening')}</b>
+      ${clientName?`<br><span class="muted">${esc(clientName)}</span>`:''}
+      <br><span class="muted small">${fmtDate(today())}</span></div></div>
+    ${(exercises||[]).map((e,i)=>{
+      const ex=exById(e.exerciseId);
+      return `<div class="wc-ex">
+        <div class="wc-thumb">${ex?exerciseIllustration(ex):''}</div>
+        <div class="wc-main">
+          <div class="wc-name">${i+1}. ${esc(e.name||(ex?ex.name:'Ćwiczenie'))}</div>
+          <div class="wc-dose">${e.sets||0} serie × ${e.reps||0} powt.${e.weight?' • '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}${e.rest?' • przerwa '+e.rest+' s':''}${e.tempo?' • tempo '+esc(e.tempo):''}</div>
+          ${ex&&ex.technique?`<p class="wc-tech"><b>Technika:</b> ${esc(ex.technique)}</p>`:''}
+          ${e.notes?`<p class="wc-tech"><b>Uwaga trenera:</b> ${esc(e.notes)}</p>`:''}
+          <p class="wc-notes">Notatki: …………………………………………………………………………</p>
+        </div></div>`;
+    }).join('')}
+    <p class="muted small">Wykonuj ćwiczenia w zakresie bez bólu (maks. 3/10). Przy ostrym bólu przerwij i skontaktuj się z trenerem. Karta wygenerowana w MedPro2.0.</p>
+  </div>`;
+}
+function printWorkoutCard(kind,id){
+  let title,exercises,clientName='';
+  if(kind==='template'){ const t=db.templates.find((x)=>x.id===id); if(!t) return; title=t.name; exercises=t.exercises; }
+  else { const s=db.sessions.find((x)=>x.id===id); if(!s) return; title=s.name; exercises=s.exercises; clientName=clientById(s.clientId)?.name||''; }
+  document.getElementById('printArea').innerHTML=workoutCardHtml(title,exercises,clientName);
+  openModal(`<h2>Karta dla podopiecznego</h2>
+    <p class="muted small">Podgląd karty z grafikami i techniką. Wydrukuj albo zapisz jako PDF i wyślij podopiecznemu.</p>
+    <div class="actions"><button class="btn" onclick="window.print()">Drukuj / zapisz PDF</button></div>
+    <div class="card">${workoutCardHtml(title,exercises,clientName)}</div>`);
+}
+
+/* ---------- Trening na żywo ---------- */
+const LIVE_KEY='medpro2_live_v1';
+let live=null, liveTimer=null, liveAudio=null;
+function saveLive(){ try{ if(live) localStorage.setItem(LIVE_KEY,JSON.stringify(live)); else localStorage.removeItem(LIVE_KEY); }catch(e){} }
+function loadLive(){ try{ const raw=localStorage.getItem(LIVE_KEY); if(raw) live=JSON.parse(raw); }catch(e){} }
+function startLive(sessionId){
+  const s=db.sessions.find((x)=>x.id===sessionId);
+  if(!s){ toast('Nie znaleziono treningu'); return; }
+  if(live && live.sessionId!==sessionId && !confirm('Trwa inny trening na żywo. Porzucić go i zacząć ten?')) return;
+  if(!live || live.sessionId!==sessionId){
+    live={sessionId:s.id,clientId:s.clientId,name:s.name||'Trening',startedAt:Date.now(),restEndsAt:null,restTotal:0,
+      exercises:(s.exercises||[]).map((e)=>({exerciseId:e.exerciseId,name:e.name,rest:Number(e.rest)||90,
+        sets:Array.from({length:Math.max(1,Number(e.sets)||1)},()=>({weight:e.weight??'',reps:e.reps??'',done:false}))}))};
+    saveLive();
+  }
+  renderLive();
+}
+function liveRoot(){
+  let root=document.getElementById('liveRoot');
+  if(!root){ root=document.createElement('div'); root.id='liveRoot'; document.body.appendChild(root); }
+  return root;
+}
+function renderLive(){
+  if(!live) return;
+  const c=clientById(live.clientId);
+  const totalSets=live.exercises.reduce((a,e)=>a+e.sets.length,0);
+  const doneSets=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
+  liveRoot().innerHTML=`<div class="live-back"><div class="live" role="dialog" aria-modal="true" aria-label="Trening na żywo">
+    <div class="live-head">
+      <div><div class="live-title">▶ ${esc(live.name)}</div>
+      <div class="muted small">${esc(c?c.name:'')} • serie ${doneSets}/${totalSets}</div></div>
+      <button type="button" class="picker-close" aria-label="Zamknij (trening zapisze się w tle)" onclick="App.closeLive()">×</button>
+    </div>
+    <div class="progress" style="margin:10px 0"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
+    <div id="liveTimer"></div>
+    <div class="live-list">
+    ${live.exercises.map((e,ei)=>`<div class="live-ex">
+      <div class="live-ex-name">${ei+1}. ${esc(e.name)}</div>
+      ${suggestionHtml(live.clientId,e.exerciseId,live.sessionId)}
+      ${e.sets.map((set,si)=>`<div class="live-set ${set.done?'done':''}">
+        <button type="button" class="live-check" aria-label="Seria ${si+1} ${set.done?'zrobiona':'do zrobienia'}"
+          onclick="App.liveToggleSet(${ei},${si})">${set.done?'✓':si+1}</button>
+        <label class="live-field">kg<input type="number" inputmode="decimal" min="0" step="0.5" value="${set.weight}"
+          onchange="App.liveSetField(${ei},${si},'weight',this.value)"></label>
+        <label class="live-field">powt.<input type="number" inputmode="numeric" min="0" step="1" value="${set.reps}"
+          onchange="App.liveSetField(${ei},${si},'reps',this.value)"></label>
+      </div>`).join('')}
+    </div>`).join('')}
+    </div>
+    <div class="live-actions">
+      <button class="btn secondary" onclick="App.closeLive()">Pauza (zapisz w tle)</button>
+      <button class="btn" onclick="App.finishLive()">Zakończ trening</button>
+    </div>
+  </div></div>`;
+  tickLiveTimer();
+}
+function closeLive(){
+  clearInterval(liveTimer); liveTimer=null;
+  const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
+  if(live) toast('Trening na żywo zapisany w tle – wrócisz przyciskiem ▶');
+  render();
+}
+function liveSetField(ei,si,field,value){
+  if(!live) return;
+  live.exercises[ei].sets[si][field]=value===''?'':Number(String(value).replace(',','.'));
+  saveLive();
+}
+function liveToggleSet(ei,si){
+  if(!live) return;
+  const set=live.exercises[ei].sets[si];
+  set.done=!set.done;
+  saveLive();
+  if(set.done){
+    const rest=Number(live.exercises[ei].rest)||90;
+    live.restTotal=rest; live.restEndsAt=Date.now()+rest*1000; saveLive();
+  }
+  renderLive();
+}
+function liveRestAdjust(sec){
+  if(!live||!live.restEndsAt) return;
+  live.restEndsAt=Math.max(Date.now(),live.restEndsAt+sec*1000);
+  live.restTotal=Math.max(1,Math.round((live.restEndsAt-Date.now())/1000));
+  saveLive(); tickLiveTimer();
+}
+function liveRestSkip(){
+  if(!live) return;
+  live.restEndsAt=null; saveLive(); tickLiveTimer();
+}
+function beepLive(){
+  try{
+    liveAudio=liveAudio||new (window.AudioContext||window.webkitAudioContext)();
+    [0,0.25,0.5].forEach((off)=>{
+      const o=liveAudio.createOscillator(), g=liveAudio.createGain();
+      o.frequency.value=880; o.connect(g); g.connect(liveAudio.destination);
+      g.gain.setValueAtTime(0.001,liveAudio.currentTime+off);
+      g.gain.exponentialRampToValueAtTime(0.25,liveAudio.currentTime+off+0.03);
+      g.gain.exponentialRampToValueAtTime(0.001,liveAudio.currentTime+off+0.22);
+      o.start(liveAudio.currentTime+off); o.stop(liveAudio.currentTime+off+0.25);
+    });
+  }catch(e){}
+  if(navigator.vibrate) navigator.vibrate([200,100,200,100,400]);
+}
+function tickLiveTimer(){
+  const el=document.getElementById('liveTimer');
+  clearInterval(liveTimer); liveTimer=null;
+  if(!live||!el) return;
+  const draw=()=>{
+    const box=document.getElementById('liveTimer');
+    if(!box||!live){ clearInterval(liveTimer); liveTimer=null; return; }
+    if(!live.restEndsAt){ box.innerHTML=''; clearInterval(liveTimer); liveTimer=null; return; }
+    const left=Math.ceil((live.restEndsAt-Date.now())/1000);
+    if(left<=0){
+      live.restEndsAt=null; saveLive();
+      box.innerHTML='<div class="live-timer done">Przerwa skończona – następna seria! 💪</div>';
+      beepLive(); clearInterval(liveTimer); liveTimer=null; return;
+    }
+    const mm=Math.floor(left/60), ss=String(left%60).padStart(2,'0');
+    box.innerHTML=`<div class="live-timer"><span>Przerwa: <b>${mm}:${ss}</b></span>
+      <span class="live-timer-btns"><button type="button" class="btn secondary small" onclick="App.liveRestAdjust(30)">+30 s</button>
+      <button type="button" class="btn small" onclick="App.liveRestSkip()">Pomiń</button></span></div>`;
+  };
+  draw();
+  if(live.restEndsAt) liveTimer=setInterval(draw,250);
+}
+function finishLive(){
+  if(!live) return;
+  const s=db.sessions.find((x)=>x.id===live.sessionId);
+  const doneCount=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
+  if(doneCount===0 && !confirm('Nie odhaczono żadnej serii. Zakończyć mimo to?')) return;
+  if(s){
+    s.status='done'; s.date=today();
+    s.exercises=live.exercises.map((e,i)=>{
+      const orig=(s.exercises||[])[i]||{};
+      const doneSets=e.sets.filter((x)=>x.done);
+      const use=doneSets.length?doneSets:e.sets;
+      const weights=use.map((x)=>Number(x.weight)||0);
+      const repsList=use.map((x)=>Number(x.reps)||0);
+      return {...orig,exerciseId:e.exerciseId,name:e.name,
+        sets:doneSets.length||e.sets.length,
+        reps:repsList.length?Math.round(repsList.reduce((a,b)=>a+b,0)/repsList.length):0,
+        weight:weights.length?Math.max(...weights):0};
+    });
+    saveDb();
+  }
+  live=null; saveLive();
+  clearInterval(liveTimer); liveTimer=null;
+  const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
+  render(); toast('Trening zakończony i zapisany ✓');
+}
+loadLive();
+
 /* ---------- API dla widoków + start ---------- */
 let deferredInstallPrompt=null;
 window.addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();deferredInstallPrompt=e;});
@@ -2109,6 +2495,8 @@ window.App={
   sessionForm, saveSession, deleteSession,
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
+  startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
+  toggleDictation, saveNote, deleteNote, usePlan, printWorkoutCard,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),

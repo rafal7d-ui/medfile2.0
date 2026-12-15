@@ -214,3 +214,55 @@ th{color:var(--blue-dark);background:var(--sky)}
 .chip{line-height:1.25;white-space:nowrap}
 /* Wybór ćwiczenia na telefonie: biała karta do samej górnej krawędzi */
 @media(max-width:699px){.picker{height:100dvh;max-height:none;border-radius:0;padding-top:calc(14px + env(safe-area-inset-top))}}
+
+/* ---------- Przypomnienia, progresja, notatki ---------- */
+.rem-ico{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-weight:900;background:var(--sky);color:var(--blue-dark);border:1px solid var(--sky2)}
+.rem-ico.warn{background:#fff4e0;color:#8a5200;border-color:#f3ddba}
+.rem-ico.bad{background:#fdeceb;color:var(--bad);border-color:#f3c6c0}
+.rem-ico.good{background:#e6f6f0;color:var(--good);border-color:#bfe6d7}
+.prog-hint{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;background:var(--sky);
+  border:1px solid var(--sky2);border-radius:12px;padding:9px 12px;margin:8px 0;font-size:.88rem;color:var(--blue-dark)}
+.prog-hint.up{background:#e6f6f0;border-color:#bfe6d7;color:#0d5c40}
+.prog-hint.down{background:#fff4e0;border-color:#f3ddba;color:#8a5200}
+
+/* ---------- Trening na żywo ---------- */
+.live-back{position:fixed;inset:0;background:rgba(6,45,66,.6);z-index:85;display:flex;align-items:flex-end;justify-content:center}
+.live{background:var(--bg);width:100%;max-width:760px;height:100dvh;display:flex;flex-direction:column;
+  padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.live-back{align-items:center;padding:18px}.live{height:auto;max-height:92dvh;border-radius:22px}}
+.live-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.live-title{font-size:1.25rem;font-weight:800;color:var(--blue-dark)}
+.live-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding-bottom:10px}
+.live-ex{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.live-ex-name{font-weight:800;font-size:1.05rem;color:var(--blue-dark)}
+.live-set{display:flex;gap:10px;align-items:flex-end;margin-top:10px}
+.live-check{flex:none;width:56px;height:56px;border-radius:16px;border:2px solid var(--sky2);background:var(--sky);
+  color:var(--blue-dark);font-size:1.25rem;font-weight:900}
+.live-set.done .live-check{background:var(--good);border-color:var(--good);color:#fff}
+.live-set.done input{background:#e6f6f0}
+.live-field{flex:1;margin:0}
+.live-field input{min-height:56px;font-size:1.1rem;font-weight:700;text-align:center}
+.live-timer{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--blue);
+  color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:1.05rem}
+.live-timer.done{background:var(--good);font-weight:800}
+.live-timer-btns{display:flex;gap:8px}
+.live-actions{display:flex;gap:9px;padding-top:10px}
+.live-actions .btn{flex:1;min-height:54px;font-size:1rem}
+
+/* ---------- Karta dla podopiecznego ---------- */
+.wc-ex{display:flex;gap:14px;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;break-inside:avoid;background:#fff}
+.wc-thumb{flex:none;width:110px;height:110px;background:linear-gradient(180deg,#f2fbfe,#e2f3fa);
+  border:1px solid var(--sky2);border-radius:12px;overflow:hidden}
+.wc-thumb svg{width:100%;height:100%;display:block}
+.wc-main{flex:1;min-width:0}
+.wc-name{font-weight:800;font-size:1.05rem;color:var(--blue-dark)}
+.wc-dose{font-weight:700;margin:3px 0 6px}
+.wc-tech{margin:4px 0;font-size:.92rem;line-height:1.45}
+.wc-notes{margin:8px 0 0;color:var(--muted);font-size:.9rem}
+@media(max-width:520px){.wc-thumb{width:84px;height:84px}}
+@media print{
+  .live-back{display:none!important}
+  .workout-card{font-size:11pt}
+  .wc-ex{box-shadow:none}
+}
