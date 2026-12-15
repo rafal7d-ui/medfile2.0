@@ -185,6 +185,28 @@ function artPoseFor(ex){
   const n=(ex.name||'').toLowerCase(), eq=(ex.equipment||'').toLowerCase(), cat=ex.category||'';
   const has=(...ws)=>ws.some(w=>n.includes(w));
 
+  /* Audyt grafik 2026-12-15: poprawne przypisania */
+  if(has('podciąganie chwytem neutralnym'))return'pullup-neutral';
+  if(has('unoszenie nóg w zwisie'))return'hanging-leg-raise2';
+  if(has('air bike'))return'air-bike';
+  if(has('battle ropes'))return'battle-ropes';
+  if(has('farmer walk'))return'farmer-walk';
+  if(has('sanki','sled'))return'sled-push';
+  if(has('wiosłowanie na ergometrze'))return'rowing-erg';
+  if(has('clean and press'))return'clean-press';
+  if(has('thruster'))return'thruster';
+  if(has('snatch'))return'kb-snatch';
+  if(has('crab walk'))return'crab-walk';
+  if(has('inchworm'))return'inchworm';
+  if(has('curtsy','skrzyżny'))return'curtsy-lunge';
+  if(has('wykrok boczny'))return'side-lunge';
+  if(has('most biodrowy jednonóż'))return'glute-bridge-1leg';
+  if(has('chwytem neutralnym')&&has('ściąganie'))return'lat-neutral2';
+  if(has('wiosłowanie na wyciągu siedząc'))return'seated-row2';
+  if(has('uginanie ramion na wyciągu'))return'cable-curl2';
+  if(has('wspięcia na palce na suwnicy'))return'calf-legpress';
+  if(has('toe yoga','short foot','unoszenie palców','tibialis'))return'balance-1leg';
+
   /* Poprawki grafik wg listy Rafała 2026-12-15 */
   if(has('butterfly'))return'butterfly2';
   if(has('dipy na poręczach'))return'dips-parallel';
