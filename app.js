@@ -186,7 +186,6 @@ function artPoseFor(ex){
   const has=(...ws)=>ws.some(w=>n.includes(w));
 
   /* Warianty szczegółowe: kąt ławki, chwyt, sprzęt */
-  if(has('skosie ujemnym'))return'bench-decline-bb';
   if(has('skosie dodatnim')&&eq.includes('hantle'))return'bench-incline-db';
   if(has('skosie dodatnim'))return'bench-incline-bb';
   if(has('wąskim chwytem'))return'bench-close-grip';

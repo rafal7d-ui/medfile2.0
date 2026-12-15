@@ -29,20 +29,6 @@ window.MEDPRO_EXERCISES = [
   "custom": false
  },
  {
-  "id": "gym-003",
-  "name": "Wyciskanie sztangi na skosie ujemnym",
-  "category": "Siłownia",
-  "muscle": "Klatka piersiowa",
-  "equipment": "Sztanga",
-  "level": "Zaawansowany",
-  "pattern": "push_h",
-  "technique": "Ustaw łopatki w retrakcji i depresji, utrzymuj neutralny kręgosłup. Prowadź obciążenie w kontrolowanej linii, łokcie ok. 45–75° od tułowia, pełny, bezbolesny zakres ruchu; wydech w fazie wysiłku.",
-  "prevention": "Rozgrzej barki i rotatory; progresuj ciężar stopniowo. Przy bólu barku zmniejsz zakres/chwyt i skonsultuj technikę.",
-  "mistakes": "Odbijanie ciężaru od klatki, odrywanie pośladków, łokcie szeroko 90°, brak kontroli opuszczania.",
-  "video": "https://www.youtube.com/results?search_query=Wyciskanie+sztangi+na+skosie+ujemnym+technika",
-  "custom": false
- },
- {
   "id": "gym-004",
   "name": "Wyciskanie hantli na ławce płaskiej",
   "category": "Siłownia",
