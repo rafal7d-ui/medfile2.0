@@ -2122,9 +2122,9 @@ window.MEDPRO_EXERCISES = [
   "equipment": "Guma oporowa",
   "level": "Początkujący",
   "pattern": "push_h",
-  "technique": "Ustaw łopatki w retrakcji i depresji, utrzymuj neutralny kręgosłup. Prowadź obciążenie w kontrolowanej linii, łokcie ok. 45–75° od tułowia, pełny, bezbolesny zakres ruchu; wydech w fazie wysiłku.",
-  "prevention": "Rozgrzej barki i rotatory; progresuj ciężar stopniowo. Przy bólu barku zmniejsz zakres/chwyt i skonsultuj technikę.",
-  "mistakes": "Odbijanie ciężaru od klatki, odrywanie pośladków, łokcie szeroko 90°, brak kontroli opuszczania.",
+  "technique": "Stań tyłem do zaczepu gumy na wysokości barków, uchwyt w dłoni, łokieć lekko ugięty. Wypchnij rękę w przód jak cios (punch), a na końcu ruchu dociągnij łopatkę w protrakcję — odsuń ją od kręgosłupa i owiń wokół żeber, bez wzruszania barkiem do ucha. Wracaj powoli, kontrolując łopatkę; tułów nieruchomy, żebra opuszczone.",
+  "prevention": "Lekka guma na start — celem jest kontrola łopatki i mięsień zębaty przedni, nie siła. Przy bólu barku zmniejsz zakres protrakcji i opór; unikaj kompensacji górną częścią czworobocznego (bark wędrujący do ucha).",
+  "mistakes": "Wzruszanie barkiem zamiast protrakcji łopatki, prostowanie łokcia jak przy wyciskaniu, rotacja tułowia, zbyt mocna guma, szybki powrót bez kontroli łopatki.",
   "video": "https://www.youtube.com/results?search_query=Serratus+punch+z+gumą+technika",
   "custom": false
  },
