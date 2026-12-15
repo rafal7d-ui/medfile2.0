@@ -83,7 +83,7 @@ const TESTS = [
 /* ---------- Stan i dane ---------- */
 let db = loadDb();
 let route = { view:'dashboard', clientId:null, tab:'pomiary' };
-let ui = { period:'month', measChart:'weight', testChart:'', progExercise:'', exQ:'', exCat:'', exMuscle:'', exEquip:'', clientQ:'' };
+let ui = { period:'month', measChart:'weight', testChart:'', progExercise:'', exQ:'', exCat:'', exMuscle:'', exEquip:'', clientQ:'', reportPreset:'all', reportFrom:'', reportTo:'' };
 
 /* ---------- Personalizacja (localStorage, poza bazą pacjentów) ---------- */
 const PREFS_KEY='medpro2_prefs_v1';
@@ -716,7 +716,7 @@ function viewDashboard(){
   const activity = [
     ...db.measurements.map((m)=>({date:m.date,text:`Pomiar: ${clientById(m.clientId)?.name||''} – ${fmt(m.weight)} kg`})),
     ...db.sessions.map((s)=>({date:s.date,text:`Trening ${s.status==='done'?'wykonany':'zaplanowany'}: ${clientById(s.clientId)?.name||''} – ${s.name||''}`})),
-    ...db.painEntries.map((p)=>({date:p.date,text:`Ból VAS ${fmt(p.vas,0)}/10: ${clientById(p.clientId)?.name||''}`})),
+    ...db.painEntries.map((p)=>({date:p.date,text:`Ból VAS ${fmt(p.vas,0)}/10 (${(p.zones||[]).map(zoneLabel).join(', ')||'bez strefy'}): ${clientById(p.clientId)?.name||''}`})),
     ...db.testEntries.map((t)=>({date:t.date,text:`Test: ${clientById(t.clientId)?.name||''} – ${TESTS.find((x)=>x.id===t.testId)?.name||''}`}))
   ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
   const now = new Date();
@@ -855,7 +855,6 @@ function tabMeasurements(c){
     <p class="muted small">${fmtDate(last.date)}${prev?' vs '+fmtDate(prev.date):' – brak poprzedniego pomiaru do porównania'}</p>
     <div class="table-wrap"><table><tr><th>Parametr</th><th>Wartość</th><th>Zmiana</th></tr>
     ${MEAS_FIELDS.map(([k,label,unit])=>`<tr><td>${label}</td><td><b>${fmt(last[k])} ${unit}</b></td><td>${prev?diffHtml(last[k],prev[k],unit,k!=='chest'&&k!=='shoulders'&&!k.startsWith('arm')&&!k.startsWith('thigh')):'—'}</td></tr>`).join('')}
-    <tr><td>VAS (ból)</td><td><b>${last.vas===null||last.vas===undefined?'—':fmt(last.vas,0)+'/10'}</b></td><td>${prev?diffHtml(last.vas,prev.vas,'',true):'—'}</td></tr>
     </table></div></div>` : '';
   return `<div class="actions">
       <button class="btn" onclick="App.measurementForm('${c.id}')">+ Nowy pomiar</button></div>
@@ -871,7 +870,7 @@ function tabMeasurements(c){
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
         <b>${fmtDate(m.date)}</b><span>${fmt(m.weight)} kg ${p?diffHtml(m.weight,p.weight,'kg',true):''}</span></div>
         <div style="margin-top:7px">${MEAS_FIELDS.slice(1).filter(([k])=>m[k]!==null&&m[k]!==undefined).map(([k,label,unit])=>`<span class="badge">${label}: ${fmt(m[k])} ${unit}</span>`).join('')}
-        ${m.vas!==null&&m.vas!==undefined?`<span class="badge ${m.vas>=7?'bad':m.vas>=4?'warn':'good'}">VAS ${fmt(m.vas,0)}/10</span>`:''}</div>
+</div>
         ${m.notes?`<p class="muted small">${esc(m.notes)}</p>`:''}
         <div class="actions"><button class="btn secondary small" onclick="App.measurementForm('${c.id}','${m.id}')">Edytuj</button>
         <button class="btn danger small" onclick="App.deleteMeasurement('${m.id}')">Usuń</button></div></div>`;
@@ -892,21 +891,20 @@ function periodLabel(key, period){
 function periodSummaryHtml(c){
   const period = ui.period;
   const buckets = {};
-  const ensure = (k)=>buckets[k]=buckets[k]||{weights:[],vas:[],meas:0,sessions:0,volume:0};
-  clientMeasurements(c.id).forEach((m)=>{ const b=ensure(periodKey(m.date,period)); b.meas++; if(m.weight!==null)b.weights.push(m.weight); if(m.vas!==null&&m.vas!==undefined)b.vas.push(m.vas); });
+  const ensure = (k)=>buckets[k]=buckets[k]||{weights:[],meas:0,sessions:0,volume:0};
+  clientMeasurements(c.id).forEach((m)=>{ const b=ensure(periodKey(m.date,period)); b.meas++; if(m.weight!==null)b.weights.push(m.weight); });
   clientSessions(c.id).filter((s)=>s.status==='done').forEach((s)=>{ const b=ensure(periodKey(s.date,period)); b.sessions++; b.volume+=sessionVolume(s); });
-  clientPain(c.id).forEach((p)=>{ const b=ensure(periodKey(p.date,period)); if(p.vas!==null)b.vas.push(p.vas); });
   const keys = Object.keys(buckets).sort();
   const avg = (a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
   const rows = keys.map((k,i)=>{
     const b=buckets[k], pb=i>0?buckets[keys[i-1]]:null;
-    const w=avg(b.weights), pw=pb?avg(pb.weights):null, v=avg(b.vas), pv=pb?avg(pb.vas):null;
+    const w=avg(b.weights), pw=pb?avg(pb.weights):null;
     return `<tr><td><b>${periodLabel(k,period)}</b></td><td>${w===null?'—':fmt(w)+' kg'} ${pw!==null&&w!==null?diffHtml(w,pw,'kg',true):''}</td>
-      <td>${b.sessions}</td><td>${fmt(b.volume,0)} kg</td><td>${v===null?'—':fmt(v)+'/10'} ${pv!==null&&v!==null?diffHtml(v,pv,'',true):''}</td><td>${b.meas}</td></tr>`;
+      <td>${b.sessions}</td><td>${fmt(b.volume,0)} kg</td><td>${b.meas}</td></tr>`;
   }).join('');
   return `<div class="card"><div class="title">Podsumowania i porównanie okresów</div>
     <div class="tabs">${[['week','Tygodniowe'],['month','Miesięczne'],['year','Roczne']].map(([k,l])=>`<button class="tab ${period===k?'active':''}" onclick="App.setPeriod('${k}')">${l}</button>`).join('')}</div>
-    ${keys.length?`<div class="table-wrap"><table><tr><th>Okres</th><th>Śr. masa</th><th>Treningi</th><th>Objętość</th><th>Śr. VAS</th><th>Pomiary</th></tr>${rows}</table></div>`
+    ${keys.length?`<div class="table-wrap"><table><tr><th>Okres</th><th>Śr. masa</th><th>Treningi</th><th>Objętość</th><th>Pomiary</th></tr>${rows}</table></div>`
       :'<p class="muted small">Brak danych do podsumowania.</p>'}
     <p class="hint">Zmiana liczona względem poprzedniego okresu z danymi.</p></div>`;
 }
@@ -916,14 +914,13 @@ function measurementForm(cid, id){
   <form onsubmit="return App.saveMeasurement(event,'${cid}','${id||''}')">
     <label>Data<input type="date" name="date" required value="${m.date||today()}"></label>
     <div class="form-grid">${MEAS_FIELDS.map(([k,label,unit])=>`<label>${label} (${unit})<input name="${k}" type="number" step="0.1" min="0" inputmode="decimal" value="${m[k]??''}"></label>`).join('')}</div>
-    <label>VAS – ból 0–10 (opcjonalnie, pacjenci bólowi)
-      <input name="vas" type="number" min="0" max="10" step="1" inputmode="numeric" value="${m.vas??''}" placeholder="0 = brak bólu, 10 = najgorszy"></label>
+    <p class="hint">Ból (VAS) zapisuj w zakładce Ból — przy konkretnych strefach, bo miejscowo może być różny.</p>
     <label>Uwagi własne<textarea name="notes" placeholder="Samopoczucie, sen, dieta, okoliczności pomiaru…">${esc(m.notes||'')}</textarea></label>
     <div class="actions"><button class="btn" type="submit">Zapisz pomiar</button></div></form>`);
 }
 function saveMeasurement(ev,cid,id){
   ev.preventDefault(); const f=new FormData(ev.target);
-  const data={clientId:cid,date:f.get('date'),notes:f.get('notes').trim(),vas:num(f.get('vas'))};
+  const data={clientId:cid,date:f.get('date'),notes:f.get('notes').trim()};
   MEAS_FIELDS.forEach(([k])=>data[k]=num(f.get(k)));
   if (id) Object.assign(db.measurements.find((x)=>x.id===id), data);
   else db.measurements.push({id:uid(),...data});
@@ -1690,11 +1687,41 @@ const REP_ICONS={
   pulse:'<svg class="icon" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5" fill="none" stroke="#0b7fab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   dumbbell:'<svg class="icon" viewBox="0 0 24 24"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11" stroke="#0b7fab" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>'
 };
+
+function reportRange(){
+  const t=today();
+  const days={'30d':30,'3m':90,'6m':180,'1y':365}[ui.reportPreset];
+  if (days){
+    const d=new Date(t+'T12:00:00'); d.setDate(d.getDate()-days+1);
+    return {from:d.toISOString().slice(0,10), to:t};
+  }
+  if (ui.reportPreset==='custom') return {from:ui.reportFrom||'', to:ui.reportTo||t};
+  return {from:'', to:''};
+}
+function volumeComparisonHtml(volume){
+  if (!volume || volume<=0) return '';
+  const refs=[
+    [25,'🐘','worków cementu'],[300,'🎹','fortepianów'],[500,'🐴','koni'],
+    [1500,'🚗','samochodów osobowych'],[6000,'🐘','słoni afrykańskich'],
+    [12000,'🚌','autobusów'],[20000,'🚛','załadowanych ciężarówek'],
+    [70000,'✈️','samolotów pasażerskich'],[150000,'🐋','płetwali błękitnych']
+  ];
+  const fmtCount=(n)=> n>=10 ? String(Math.round(n)) : String(Math.round(n*10)/10).replace('.',',');
+  const picks=refs.filter(([kg])=>{const n=volume/kg; return n>=0.8 && n<=30;}).slice(-3);
+  const chosen=picks.length?picks:[refs[0]];
+  const parts=chosen.map(([kg,ico,label])=>`${ico} <b>ok. ${fmtCount(volume/kg)} ${label}</b>`);
+  return `<div class="rep-compare">Przerzucone kilogramy to tyle, co ${parts.join(' — albo ')}. Dobra robota!</div>`;
+}
 function reportHtml(c){
-  const ms=clientMeasurements(c.id), first=ms[0], last=ms[ms.length-1];
-  const pain=clientPain(c.id), lastPain=pain[pain.length-1], firstPain=pain[0];
-  const sessions=clientSessions(c.id).filter((s)=>s.status==='done');
-  const tests=clientTests(c.id);
+  const range=reportRange();
+  const inRange=(date)=> (!range.from || date>=range.from) && (!range.to || date<=range.to);
+  const ms=clientMeasurements(c.id).filter((m)=>inRange(m.date)), first=ms[0], last=ms[ms.length-1];
+  const pain=clientPain(c.id).filter((p)=>inRange(p.date)), lastPain=pain[pain.length-1], firstPain=pain[0];
+  const sessions=clientSessions(c.id).filter((s)=>s.status==='done' && inRange(s.date));
+  const tests=clientTests(c.id).filter((t)=>inRange(t.date));
+  const totalVolume=sessions.reduce((sum,s)=>sum+sessionVolume(s),0);
+  const massChange=(first&&last&&first!==last&&first.weight!==null&&last.weight!==null)?last.weight-first.weight:null;
+  const periodLabel=range.from||range.to?`okres: ${range.from?fmtDate(range.from):'…'} – ${range.to?fmtDate(range.to):'…'}`:'cały okres współpracy';
   const latestTests={}; tests.forEach((t)=>latestTests[t.testId]=t);
   const progMap={};
   sessions.forEach((s)=>(s.exercises||[]).forEach((e)=>{
@@ -1706,13 +1733,14 @@ function reportHtml(c){
   return `<div class="report">
     <div class="rep-head"><div><h1>MedPro2.0</h1><div class="muted">Raport postępów podopiecznego</div></div>
       <div style="text-align:right"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.goal||'')}</span><br>
-      <span class="muted small">Wygenerowano: ${fmtDate(today())}${first&&last?` • okres: ${fmtDate(first.date)} – ${fmtDate(last.date)}`:''}</span></div></div>
+      <span class="muted small">Wygenerowano: ${fmtDate(today())} • ${periodLabel}</span></div></div>
     <div class="rep-grid">
-      <div class="rep-stat">${REP_ICONS.scale}<b>${last?fmt(last.weight)+' kg':'—'}</b>Masa ciała ${change('weight')}</div>
-      <div class="rep-stat">${REP_ICONS.ruler}<b>${last?fmt(last.waist)+' cm':'—'}</b>Talia ${change('waist')}</div>
-      <div class="rep-stat">${REP_ICONS.pulse}<b>${lastPain?fmt(lastPain.vas,0)+'/10':'—'}</b>Ból VAS ${firstPain&&lastPain&&firstPain!==lastPain?diffHtml(lastPain.vas,firstPain.vas,'',true):''}</div>
-      <div class="rep-stat">${REP_ICONS.dumbbell}<b>${sessions.length}</b>Wykonanych treningów</div>
+      <div class="rep-stat">${REP_ICONS.scale}<b>${last?fmt(last.weight)+' kg':'—'}</b>Masa ciała</div>
+      <div class="rep-stat">${REP_ICONS.ruler}<b>${massChange===null?'—':(massChange>0?'+':'')+fmt(massChange)+' kg'}</b>Zmiana masy w okresie</div>
+      <div class="rep-stat">${REP_ICONS.dumbbell}<b>${sessions.length}</b>Treningów w okresie</div>
+      <div class="rep-stat">${REP_ICONS.pulse}<b>${fmt(totalVolume,0)} kg</b>Przerzuconych kilogramów</div>
     </div>
+    ${volumeComparisonHtml(totalVolume)}
     <h3>Masa ciała w czasie</h3>
     <div class="chart">${lineChart(ms.map((m)=>({x:fmtDate(m.date).slice(0,5),y:m.weight})),'kg')}</div>
     <h3>Pomiary i zmiany obwodów</h3>
@@ -1738,7 +1766,14 @@ function reportHtml(c){
   </div>`;
 }
 function tabReport(c){
-  return `<div class="actions"><button class="btn" onclick="App.printReport('${c.id}')">Pobierz / drukuj PDF</button>
+  const presets=[['30d','30 dni'],['3m','3 mies.'],['6m','6 mies.'],['1y','Rok'],['all','Całość'],['custom','Własny okres']];
+  return `<div class="card"><div class="title">Okres raportu</div>
+    <div class="tabs">${presets.map(([k,l])=>`<button class="tab ${ui.reportPreset===k?'active':''}" onclick="App.setReportPreset('${k}')">${l}</button>`).join('')}</div>
+    ${ui.reportPreset==='custom'?`<div class="form-grid">
+      <label>Od<input type="date" value="${ui.reportFrom}" onchange="App.setReportDate('from',this.value)"></label>
+      <label>Do<input type="date" value="${ui.reportTo}" onchange="App.setReportDate('to',this.value)"></label></div>`:''}
+    <p class="hint">Kafelki, wykres, pomiary i progresja liczą się tylko z wybranego okresu.</p></div>
+  <div class="actions"><button class="btn" onclick="App.printReport('${c.id}')">Pobierz / drukuj PDF</button>
   <button class="btn secondary" onclick="App.downloadReportHtml('${c.id}')">Pobierz raport jako plik HTML</button></div>
   <p class="sub">Podgląd raportu. Po kliknięciu wybierz „Zapisz jako PDF” w oknie drukowania telefonu/przeglądarki.
   Jeśli drukowanie nie działa (np. w aplikacji APK), pobierz raport jako plik HTML i otwórz go w przeglądarce.</p>
@@ -1772,6 +1807,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;colo
 .rep-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
 .rep-stat{border:1px solid #d3e6ee;border-radius:12px;padding:10px;background:#f4fafc}
 .rep-stat b{display:block;font-size:1.25rem;color:#064a68}
+.rep-compare{border:1px solid #d3e6ee;border-radius:12px;padding:12px;background:#eef7fb;margin:0 0 12px}
 .icon{width:20px;height:20px;vertical-align:-4px;fill:#0b7fab}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{padding:9px 8px;border-bottom:1px solid #d3e6ee;text-align:left;vertical-align:top}
@@ -2654,11 +2690,9 @@ function reminders(){
     const done=clientSessions(c.id).filter((s)=>s.status==='done');
     const lastS=done[done.length-1];
     if(lastS && daysAgo(lastS.date)>14) out.push({clientId:c.id,tab:'treningi',icon:'◷',cls:'warn',text:`${c.name}: ostatni wykonany trening ${daysAgo(lastS.date)} dni temu`});
-    const vasRecent=[...clientPain(c.id).filter((p)=>daysAgo(p.date)<=14).map((p)=>p.vas),
-                     ...ms.filter((m)=>daysAgo(m.date)<=14).map((m)=>m.vas)]
-                     .filter((v)=>v!==null&&v!==undefined);
-    const maxVas=vasRecent.length?Math.max(...vasRecent):null;
-    if(maxVas!==null && maxVas>=7) out.push({clientId:c.id,tab:'bol',icon:'♥',cls:'bad',text:`${c.name}: wysoki ból VAS ${fmt(maxVas,0)}/10 w ostatnich 14 dniach`});
+    const painRecent=clientPain(c.id).filter((p)=>daysAgo(p.date)<=14 && p.vas!==null && p.vas!==undefined);
+    const worstPain=painRecent.length?painRecent.reduce((a,b)=>b.vas>a.vas?b:a):null;
+    if(worstPain && worstPain.vas>=7) out.push({clientId:c.id,tab:'bol',icon:'♥',cls:'bad',text:`${c.name}: wysoki ból VAS ${fmt(worstPain.vas,0)}/10 (${(worstPain.zones||[]).map(zoneLabel).join(', ')||'bez strefy'}) w ostatnich 14 dniach`});
     const pack=Number(c.packageSize)||0;
     if(pack>0){
       const used=done.length, pct=Math.round(used/pack*100);
@@ -3339,6 +3373,8 @@ window.App={
   setExFilter:(k,v)=>{ui[k]=v;render();},
   clearExFilters:()=>{ui.exQ='';ui.exCat='';ui.exMuscle='';ui.exEquip='';render();},
   setPeriod:(p)=>{ui.period=p;render();},
+  setReportPreset:(p)=>{ui.reportPreset=p;render();},
+  setReportDate:(which,val)=>{if(which==='from')ui.reportFrom=val;else ui.reportTo=val;render();},
   setMeasChart:(v)=>{ui.measChart=v;render();},
   setTestChart:(v)=>{ui.testChart=v;render();},
   setProgExercise:(v)=>{ui.progExercise=v;render();},

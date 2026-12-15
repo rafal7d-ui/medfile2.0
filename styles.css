@@ -132,6 +132,7 @@ th{color:var(--blue-dark);background:var(--sky)}
 .report .rep-stat{border:1px solid var(--line);border-radius:12px;padding:10px;background:#f4fafc}
 .report .rep-stat b{display:block;font-size:1.25rem;color:var(--blue-dark)}
 .report .icon{width:20px;height:20px;vertical-align:-4px;fill:var(--blue)}
+.report .rep-compare{border:1px solid var(--line);border-radius:12px;padding:12px;background:#eef7fb;margin:0 0 12px}
 @media print{
   body{padding:0;background:#fff}
   .topbar,.app,.bottom-nav,#modalRoot,.toast{display:none!important}
