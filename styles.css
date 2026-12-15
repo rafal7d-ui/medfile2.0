@@ -266,3 +266,6 @@ th{color:var(--blue-dark);background:var(--sky)}
   .workout-card{font-size:11pt}
   .wc-ex{box-shadow:none}
 }
+
+.live-ex-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.live-set-btns{display:flex;gap:8px;margin-top:6px}

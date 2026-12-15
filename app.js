@@ -946,6 +946,7 @@ function pickerSetCat(c){ if(pickerState){ pickerState.cat=c; pickerState.muscle
 function pickerSetMuscle(m){ if(pickerState){ pickerState.muscle=(pickerState.muscle===m?'':m); renderPicker(); } }
 function pickerChoose(id){
   if(!pickerState) return;
+  if(pickerState.liveAdd){ closeExercisePicker(); liveAddExercise(id); return; }
   const row=pickerState.row;
   row.querySelector('.ex-id').value=id;
   row.querySelector('.ex-pick').innerHTML=exercisePickLabel(id);
@@ -964,7 +965,7 @@ function renderPicker(){
 }
 function renderPickerList(){
   const {q,cat,muscle,row}=pickerState;
-  const currentId=row.querySelector('.ex-id').value;
+  const currentId=row?row.querySelector('.ex-id').value:'';
   const norm=(t)=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
   const nq=norm(q);
   const list=allExercises().slice().sort((a,b)=>a.muscle.localeCompare(b.muscle,'pl')||a.name.localeCompare(b.name,'pl')).filter((e)=>
@@ -2348,14 +2349,15 @@ function renderLive(){
   liveRoot().innerHTML=`<div class="live-back"><div class="live" role="dialog" aria-modal="true" aria-label="Trening na żywo">
     <div class="live-head">
       <div><div class="live-title">▶ ${esc(live.name)}</div>
-      <div class="muted small">${esc(c?c.name:'')} • serie ${doneSets}/${totalSets}</div></div>
+      <div class="muted small">${esc(c?c.name:'')} • serie ${doneSets}/${totalSets} • czas: <b id="liveElapsed">0:00</b></div></div>
       <button type="button" class="picker-close" aria-label="Zamknij (trening zapisze się w tle)" onclick="App.closeLive()">×</button>
     </div>
     <div class="progress" style="margin:10px 0"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
     <div id="liveTimer"></div>
     <div class="live-list">
     ${live.exercises.map((e,ei)=>`<div class="live-ex">
-      <div class="live-ex-name">${ei+1}. ${esc(e.name)}</div>
+      <div class="live-ex-head"><div class="live-ex-name">${ei+1}. ${esc(e.name)}</div>
+      <button type="button" class="btn secondary small" aria-label="Usuń ćwiczenie" onclick="App.liveRemoveExercise(${ei})">Usuń</button></div>
       ${suggestionHtml(live.clientId,e.exerciseId,live.sessionId)}
       ${e.sets.map((set,si)=>`<div class="live-set ${set.done?'done':''}">
         <button type="button" class="live-check" aria-label="Seria ${si+1} ${set.done?'zrobiona':'do zrobienia'}"
@@ -2365,7 +2367,12 @@ function renderLive(){
         <label class="live-field">powt.<input type="number" inputmode="numeric" min="0" step="1" value="${set.reps}"
           onchange="App.liveSetField(${ei},${si},'reps',this.value)"></label>
       </div>`).join('')}
-    </div>`).join('')}
+      <div class="live-set-btns">
+        <button type="button" class="btn secondary small" onclick="App.liveAddSet(${ei})">+ seria</button>
+        ${e.sets.length>1?`<button type="button" class="btn secondary small" onclick="App.liveRemoveSet(${ei})">− seria</button>`:''}
+      </div>
+    </div>`).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
+    <button type="button" class="btn secondary" style="width:100%;margin-top:6px" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
     </div>
     <div class="live-actions">
       <button class="btn secondary" onclick="App.closeLive()">Pauza (zapisz w tle)</button>
@@ -2376,9 +2383,56 @@ function renderLive(){
 }
 function closeLive(){
   clearInterval(liveTimer); liveTimer=null;
+  clearInterval(liveClock); liveClock=null;
   const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
   if(live) toast('Trening na żywo zapisany w tle – wrócisz przyciskiem ▶');
   render();
+}
+function liveOpenAdd(){
+  pickerState={row:null,liveAdd:true,q:'',cat:'',muscle:''};
+  let root=document.getElementById('pickerRoot');
+  if(!root){ root=document.createElement('div'); root.id='pickerRoot'; document.body.appendChild(root); }
+  root.innerHTML=`<div class="picker-back" onclick="if(event.target===this)App.closeExercisePicker()">
+    <div class="picker" role="dialog" aria-modal="true" aria-label="Dodaj ćwiczenie do treningu">
+      <div class="picker-head"><div class="picker-title">Dodaj ćwiczenie</div>
+      <button type="button" class="picker-close" aria-label="Zamknij" onclick="App.closeExercisePicker()">×</button></div>
+      <input id="pickerSearch" class="picker-search" type="search" placeholder="Szukaj: np. wyciskanie, przysiad, bark…"
+        autocomplete="off" oninput="App.pickerSearch(this.value)">
+      <div class="picker-chips" id="pickerCats"></div>
+      <div class="picker-chips picker-muscles" id="pickerMuscles"></div>
+      <div class="picker-list" id="pickerList"></div>
+    </div></div>`;
+  renderPicker();
+  setTimeout(()=>{ const i=document.getElementById('pickerSearch'); if(i) i.focus(); },60);
+}
+function liveAddExercise(id){
+  if(!live) return;
+  const ex=exById(id); if(!ex) return;
+  const lastPerf=lastExercisePerformance(live.clientId,id,live.sessionId); const last=lastPerf?lastPerf.exercise:null;
+  live.exercises.push({exerciseId:id,name:ex.name,rest:90,
+    sets:Array.from({length:3},()=>({weight:last?last.weight??'':'',reps:last?last.reps??'':'',done:false}))});
+  saveLive(); renderLive(); toast('Dodano: '+ex.name);
+}
+function liveRemoveExercise(ei){
+  if(!live) return;
+  const e=live.exercises[ei];
+  if(e.sets.some((x)=>x.done) && !confirm('Usunąć „'+e.name+'” mimo odhaczonych serii?')) return;
+  live.exercises.splice(ei,1); saveLive(); renderLive();
+}
+function liveAddSet(ei){
+  if(!live) return;
+  const sets=live.exercises[ei].sets, last=sets[sets.length-1]||{weight:'',reps:''};
+  sets.push({weight:last.weight,reps:last.reps,done:false}); saveLive(); renderLive();
+}
+function liveRemoveSet(ei){
+  if(!live) return;
+  const sets=live.exercises[ei].sets;
+  if(sets.length>1) sets.pop();
+  saveLive(); renderLive();
+}
+function fmtElapsed(ms){
+  const sec=Math.max(0,Math.floor(ms/1000)), h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), ss=String(sec%60).padStart(2,'0');
+  return h?h+':'+String(m).padStart(2,'0')+':'+ss:m+':'+ss;
 }
 function liveSetField(ei,si,field,value){
   if(!live) return;
@@ -2420,9 +2474,16 @@ function beepLive(){
   }catch(e){}
   if(navigator.vibrate) navigator.vibrate([200,100,200,100,400]);
 }
+let liveClock=null;
+function tickLiveClock(){
+  const el=document.getElementById('liveElapsed');
+  if(!el||!live){ clearInterval(liveClock); liveClock=null; return; }
+  el.textContent=fmtElapsed(Date.now()-(live.startedAt||Date.now()));
+}
 function tickLiveTimer(){
   const el=document.getElementById('liveTimer');
   clearInterval(liveTimer); liveTimer=null;
+  clearInterval(liveClock); liveClock=setInterval(tickLiveClock,1000); tickLiveClock();
   if(!live||!el) return;
   const draw=()=>{
     const box=document.getElementById('liveTimer');
@@ -2462,10 +2523,12 @@ function finishLive(){
     });
     saveDb();
   }
+  const dur=fmtElapsed(Date.now()-(live.startedAt||Date.now()));
   live=null; saveLive();
   clearInterval(liveTimer); liveTimer=null;
+  clearInterval(liveClock); liveClock=null;
   const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
-  render(); toast('Trening zakończony i zapisany ✓');
+  render(); toast('Trening zakończony i zapisany ✓ Czas: '+dur);
 }
 loadLive();
 
@@ -2496,6 +2559,7 @@ window.App={
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
+  liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
   toggleDictation, saveNote, deleteNote, usePlan, printWorkoutCard,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
