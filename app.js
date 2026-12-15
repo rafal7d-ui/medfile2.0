@@ -1881,5 +1881,19 @@ render();
 startSyncWatchers();
 maybeAutoBackupPending();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then((reg)=>{
+    reg.update().catch(()=>{});
+  }).catch(()=>{});
+  // Nowa wersja przejęła kontrolę w trakcie używania: pokaż pasek odświeżenia
+  // zamiast przeładowywać stronę pod ręką (np. w połowie formularza).
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    if(!hadController || document.getElementById('updateBar')) return;
+    const bar = document.createElement('button');
+    bar.id = 'updateBar';
+    bar.type = 'button';
+    bar.textContent = 'Dostępna nowa wersja MedPro2.0 — dotknij, aby odświeżyć';
+    bar.addEventListener('click', ()=>location.reload());
+    document.body.appendChild(bar);
+  });
 }
