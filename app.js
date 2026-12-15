@@ -1187,11 +1187,28 @@ function sessionForm(cid,id){
         <option value="done" ${s.status==='done'?'selected':''}>Wykonany</option>
         <option value="planned" ${s.status==='planned'?'selected':''}>Zaplanowany</option></select></label>
     </div>
+    <label>Wczytaj z dostępnych treningów<select id="sesTemplatePick" onchange="App.loadTemplateIntoSession(this.value)">
+      <option value="">— wybierz szablon lub przypisany trening —</option>
+      ${db.templates.length?`<optgroup label="Szablony treningów">${db.templates.map((t)=>`<option value="tpl:${t.id}">${esc(t.name)} (${(t.exercises||[]).length} ćw.)</option>`).join('')}</optgroup>`:''}
+      ${(()=>{const planned=db.sessions.filter((x)=>x.status==='planned'&&x.id!==id);return planned.length?`<optgroup label="Przypisane (zaplanowane)">${planned.map((x)=>{const c=clientById(x.clientId);return `<option value="ses:${x.id}">${esc(x.name)}${c?' – '+esc(c.name):''} (${x.date||''})</option>`}).join('')}</optgroup>`:''})()}
+    </select></label>
     <label>Nazwa treningu<input name="name" value="${esc(s.name||'')}" placeholder="np. FBW A"></label>
     <h3>Ćwiczenia</h3><div id="sesExercises">${(s.exercises&&s.exercises.length?s.exercises:[{}]).map(exerciseRowHtml).join('')}</div>
     <button type="button" class="btn secondary" onclick="App.addExerciseRow('sesExercises')">+ Dodaj kolejne ćwiczenie</button>
     <label>Uwagi po treningu<textarea name="notes" placeholder="Samopoczucie, ból, technika…">${esc(s.notes||'')}</textarea></label>
     <div class="actions"><button class="btn" type="submit">Zapisz trening</button></div></form>`);
+}
+function loadTemplateIntoSession(val){
+  if(!val) return;
+  const [kind,id]=val.split(':');
+  const src=kind==='tpl'?db.templates.find((x)=>x.id===id):db.sessions.find((x)=>x.id===id);
+  if(!src) return;
+  const form=document.querySelector('#modalRoot form')||document.querySelector('form');
+  if(form&&form.elements.name) form.elements.name.value=src.name||'';
+  if(kind==='ses'&&form&&form.elements.clientId&&src.clientId) form.elements.clientId.value=src.clientId;
+  const box=document.getElementById('sesExercises');
+  if(box) box.innerHTML=(src.exercises&&src.exercises.length?src.exercises:[{}]).map(exerciseRowHtml).join('');
+  toast('Wczytano trening: '+(src.name||''));
 }
 function saveSession(ev,id){
   ev.preventDefault(); const f=new FormData(ev.target);
@@ -2617,7 +2634,7 @@ window.App={
   painForm, savePain, deletePain, toggleZone, setVas,
   testForm, saveTest, deleteTest, testSelectChanged,
   templateForm, saveTemplate, deleteTemplate, assignForm, assignTemplate,
-  sessionForm, saveSession, deleteSession,
+  sessionForm, saveSession, deleteSession, loadTemplateIntoSession,
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
