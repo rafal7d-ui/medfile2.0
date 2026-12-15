@@ -517,6 +517,7 @@ function render(){
   else if (route.view === 'exercises') app.innerHTML = viewExercises();
   else if (route.view === 'tests') app.innerHTML = viewTestsGlobal();
   else app.innerHTML = viewMore();
+  if(typeof renderLiveBar==='function') renderLiveBar();
 }
 function weekRange(offsetWeeks=0){
   const d = new Date(); const day = (d.getDay()+6)%7;
@@ -2343,6 +2344,8 @@ function liveRoot(){
 }
 function renderLive(){
   if(!live) return;
+  const bar=document.getElementById('liveBar'); if(bar) bar.remove();
+  clearInterval(liveBarClock); liveBarClock=null;
   const c=clientById(live.clientId);
   const totalSets=live.exercises.reduce((a,e)=>a+e.sets.length,0);
   const doneSets=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
@@ -2381,12 +2384,27 @@ function renderLive(){
   </div></div>`;
   tickLiveTimer();
 }
+let liveBarClock=null;
+function renderLiveBar(){
+  let bar=document.getElementById('liveBar');
+  const liveOpen=!!document.querySelector('.live-back');
+  if(!live||liveOpen){ if(bar) bar.remove(); clearInterval(liveBarClock); liveBarClock=null; return; }
+  if(!bar){ bar=document.createElement('button'); bar.id='liveBar'; bar.type='button';
+    bar.onclick=()=>renderLive(); document.body.appendChild(bar); }
+  const total=live.exercises.reduce((a,e)=>a+e.sets.length,0);
+  const done=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
+  const c=clientById(live.clientId);
+  const rest=live.restEndsAt?Math.max(0,Math.ceil((live.restEndsAt-Date.now())/1000)):null;
+  bar.innerHTML=`<span class="live-bar-sets">${done}/${total}</span>
+    <span class="live-bar-main"><b>▶ ${esc(live.name)}</b>${c?' • '+esc(c.name):''}</span>
+    <span class="live-bar-time">${rest!==null?'przerwa '+fmtElapsed(rest*1000):fmtElapsed(Date.now()-(live.startedAt||Date.now()))}</span>`;
+  clearInterval(liveBarClock); liveBarClock=setInterval(renderLiveBar,1000);
+}
 function closeLive(){
   clearInterval(liveTimer); liveTimer=null;
   clearInterval(liveClock); liveClock=null;
   const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
-  if(live) toast('Trening na żywo zapisany w tle – wrócisz przyciskiem ▶');
-  render();
+  render(); renderLiveBar();
 }
 function liveOpenAdd(){
   pickerState={row:null,liveAdd:true,q:'',cat:'',muscle:''};
@@ -2528,7 +2546,7 @@ function finishLive(){
   clearInterval(liveTimer); liveTimer=null;
   clearInterval(liveClock); liveClock=null;
   const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
-  render(); toast('Trening zakończony i zapisany ✓ Czas: '+dur);
+  render(); renderLiveBar(); toast('Trening zakończony i zapisany ✓ Czas: '+dur);
 }
 loadLive();
 
