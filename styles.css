@@ -18,9 +18,15 @@ button{cursor:pointer}
 .brand span{display:block;font-size:.78rem;color:var(--muted)}
 .offline-badge{background:var(--sky);color:var(--blue-dark);border:1px solid var(--sky2);padding:5px 10px;border-radius:999px;font-size:.75rem;font-weight:700;white-space:nowrap}
 .app{max-width:760px;margin:0 auto;padding:16px 14px 28px}
-.hero{background:linear-gradient(135deg,#ffffff,#dff3fb);border:1px solid var(--sky2);border-radius:22px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
-.hero h1{margin:0 0 6px;font-size:1.55rem;color:var(--blue-dark)}
-.hero p{margin:0;color:var(--muted);line-height:1.45}
+.hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#075e86,#0b7fab 55%,#22a7d8);border:none;border-radius:24px;padding:22px 20px 20px;box-shadow:0 14px 34px rgba(8,105,150,.28);margin-bottom:16px;color:#fff}
+.hero-pulse{position:absolute;right:-10px;bottom:6px;width:62%;height:74px;opacity:.35;pointer-events:none}
+.hero-pulse polyline{fill:none;stroke:#bfe9f7;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.hero-date{text-transform:capitalize;font-size:.82rem;letter-spacing:.06em;color:#cdeffb;font-weight:600}
+.hero h1{margin:4px 0 2px;font-size:1.7rem;color:#fff;letter-spacing:-.01em}
+.hero-sub{margin:0 0 16px;color:#e3f5fc;font-size:.95rem}
+.hero .actions{position:relative;z-index:1}
+.hero-btn-main{background:#fff;color:#075e86;border-color:#fff}
+.hero-btn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(4px)}
 h1.page{font-size:1.45rem;margin:4px 0 4px;color:var(--blue-dark)}
 .sub{color:var(--muted);margin:0 0 14px;line-height:1.45}
 h2.sec{font-size:1.05rem;margin:22px 0 10px;color:var(--blue-dark)}
