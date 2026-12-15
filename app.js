@@ -559,6 +559,7 @@ function render(){
   if (route.view === 'dashboard') app.innerHTML = viewDashboard();
   else if (route.view === 'clients') app.innerHTML = viewClients();
   else if (route.view === 'client') app.innerHTML = viewClient();
+  else if (route.view === 'plans') app.innerHTML = viewPlans();
   else if (route.view === 'trainings') app.innerHTML = viewTrainings();
   else if (route.view === 'exercises') app.innerHTML = viewExercises();
   else if (route.view === 'tests') app.innerHTML = viewTestsGlobal();
@@ -1160,12 +1161,11 @@ function viewTrainings(){
   <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
   ${progressionHtml(null)}
   <h2 class="sec">Szablony treningów</h2>
-  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z planu na dole strony.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
+  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z zakładki Plany.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
   <h2 class="sec">Zaplanowane</h2>
   <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||emptyState('📅','Brak zaplanowanych treningów','Przypisz szablon treningu podopiecznemu na konkretną datę, a pojawi się tutaj i na panelu głównym.')}</div>
   <h2 class="sec">Ostatnie treningi</h2>
-  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo wybierz plan na dole strony.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>
-  ${plansHtml()}`;
+  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo wybierz plan z zakładki Plany.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>`;
 }
 function tabClientTrainings(c){
   const sessions=clientSessions(c.id);
@@ -1198,7 +1198,7 @@ function saveTemplate(ev,id){
     if(pendingPlanId){ const pl=(db.plans||[]).find((x)=>x.id===pendingPlanId);
       if(pl && !pl.templateIds.includes(nt.id)) pl.templateIds.push(nt.id); } }
   pendingPlanId=null;
-  saveDb(); closeModal(); if(route.view!=='trainings') route.view='trainings'; render(); toast('Zapisano szablon treningu'); return false;
+  saveDb(); closeModal(); if(route.view!=='plans') route.view='plans'; render(); toast('Zapisano szablon treningu'); return false;
 }
 function deleteTemplate(id){
   if(!confirm('Usunąć szablon treningu? Zapisane treningi podopiecznych zostaną.')) return;
@@ -2492,7 +2492,8 @@ function customPlanCard(pl){
     ${pl.desc?`<p class="muted small">${esc(pl.desc)}</p>`:''}
     ${tpls.length?tpls.map(planTrainingRow).join(''):'<p class="muted small">Brak treningów w planie – dodaj nowy albo wybierz istniejące szablony przy edycji planu.</p>'}
     <div class="actions">
-      <button class="btn small" onclick="App.templateForm('','', '${pl.id}')">+ Nowy trening w planie</button>
+      <button class="btn small" onclick="App.assignPlanForm('own','${pl.id}')">Przypisz plan</button>
+      <button class="btn secondary small" onclick="App.templateForm('','', '${pl.id}')">+ Nowy trening w planie</button>
       <button class="btn secondary small" onclick="App.planForm('${pl.id}')">Edytuj plan</button>
       <button class="btn danger small" onclick="App.deletePlan('${pl.id}')">Usuń plan</button>
     </div></div>`;
@@ -2506,18 +2507,73 @@ function builtinPlanCard(plan){
       <span class="muted small">${t.exercises.map((e)=>esc(exById(e.exerciseId)?.name||'Ćwiczenie')).join(' • ')}</span></span>
       <button class="btn small" onclick="App.assignBuiltinTraining('${plan.id}',${idx})">Przypisz</button>
     </div>`).join('')}
-    <div class="actions"><button class="btn secondary small" onclick="App.usePlan('${plan.id}')">Dodaj treningi planu do szablonów</button></div>
+    <div class="actions"><button class="btn small" onclick="App.assignPlanForm('builtin','${plan.id}')">Przypisz plan</button>
+    <button class="btn secondary small" onclick="App.usePlan('${plan.id}')">Dodaj treningi planu do szablonów</button></div>
   </div>`;
 }
-function plansHtml(){
+function viewPlans(){
   const own=db.plans||[];
-  return `<h2 class="sec">Plany</h2>
-  <p class="sub">Zestawy treningów pogrupowane według potrzeby – np. plan pod siłę albo powrót po urazie barku.
-  Własne plany składasz z istniejących szablonów albo nowych treningów.</p>
+  return `<h1 class="page">Plany</h1>
+  <p class="sub">Plan łączy treningi w zestaw pod cel – np. plan pod siłę (FBW A + FBW B) albo powrót po urazie barku.
+  Cały plan przypisujesz podopiecznemu przyciskiem „Przypisz plan”, a pojedyncze treningi nadal przypiszesz
+  z zakładki Treningi albo przyciskiem „Przypisz” przy treningu planu.</p>
   <div class="actions"><button class="btn" onclick="App.planForm()">+ Nowy plan</button></div>
-  ${own.length?`<h3>Moje plany</h3><div class="list">${own.map(customPlanCard).join('')}</div>`:''}
-  <h3>Plany wbudowane</h3>
+  <h2 class="sec">Moje plany</h2>
+  ${own.length?`<div class="list">${own.map(customPlanCard).join('')}</div>`
+    :emptyState('🗂️','Nie masz jeszcze własnych planów','Złóż plan z istniejących szablonów treningów albo utwórz nowe treningi w planie.','<button class="btn" onclick="App.planForm()">+ Nowy plan</button>')}
+  <h2 class="sec">Plany wbudowane</h2>
   <div class="list">${BUILTIN_PLANS.map(builtinPlanCard).join('')}</div>`;
+}
+function planTemplates(kind, planId){
+  if(kind==='builtin'){
+    const plan=BUILTIN_PLANS.find((x)=>x.id===planId);
+    if(!plan) return null;
+    return {name:plan.name, templates:plan.trainings.map((t,idx)=>builtinTrainingTemplate(plan,t,idx).tpl)};
+  }
+  const pl=(db.plans||[]).find((x)=>x.id===planId);
+  if(!pl) return null;
+  return {name:pl.name, templates:(pl.templateIds||[]).map((id)=>db.templates.find((t)=>t.id===id)).filter(Boolean)};
+}
+function addDaysStr(dateStr, days){
+  const d=new Date(dateStr+'T12:00:00'); d.setDate(d.getDate()+days);
+  return d.toISOString().slice(0,10);
+}
+function assignPlanForm(kind, planId){
+  const info=kind==='builtin'
+    ? (()=>{const p=BUILTIN_PLANS.find((x)=>x.id===planId); return p?{name:p.name,count:p.trainings.length}:null;})()
+    : (()=>{const p=(db.plans||[]).find((x)=>x.id===planId); return p?{name:p.name,count:(p.templateIds||[]).length}:null;})();
+  if(!info) return;
+  if(!db.clients.length){ toast('Najpierw dodaj podopiecznego'); return; }
+  if(!info.count){ toast('Plan nie ma jeszcze treningów'); return; }
+  openModal(`<h2>Przypisz plan: ${esc(info.name)}</h2>
+  <p class="muted small">Treningów w planie: ${info.count}. Zostaną zaplanowane w kolejności, co wybrany odstęp dni.</p>
+  <form onsubmit="return App.assignPlan(event,'${kind}','${planId}')">
+    <div class="form-grid">
+      <label>Data startu<input type="date" name="date" required value="${today()}"></label>
+      <label>Odstęp między treningami (dni)<input type="number" name="gap" min="1" max="7" step="1" value="2" required></label>
+    </div>
+    <h3>Podopieczni</h3>
+    ${db.clients.map((c)=>`<label class="checkline"><input type="checkbox" name="client" value="${c.id}"> ${esc(c.name)}</label>`).join('')}
+    <div class="actions"><button class="btn" type="submit">Przypisz plan jako zaplanowany</button></div></form>`);
+}
+function assignPlan(ev, kind, planId){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const ids=f.getAll('client');
+  if(!ids.length){ toast('Wybierz co najmniej jednego podopiecznego'); return false; }
+  const gap=Math.min(7,Math.max(1,parseInt(f.get('gap'),10)||2));
+  const start=f.get('date')||today();
+  const res=planTemplates(kind, planId);
+  if(!res||!res.templates.length){ toast('Plan nie ma treningów'); return false; }
+  let created=0;
+  ids.forEach((cid)=>res.templates.forEach((t,idx)=>{
+    db.sessions.push({id:uid(),clientId:cid,templateId:t.id,planName:res.name,
+      date:addDaysStr(start, idx*gap),name:t.name,status:'planned',
+      exercises:JSON.parse(JSON.stringify(t.exercises||[])),notes:''});
+    created++;
+  }));
+  saveDb(); closeModal(); render();
+  toast(`Przypisano plan „${res.name}”: utworzono ${created} zaplanowanych treningów`);
+  return false;
 }
 function planForm(id){
   const pl=id?(db.plans||[]).find((x)=>x.id===id):{name:'',desc:'',templateIds:[]};
@@ -2850,7 +2906,7 @@ window.App={
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
-  toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, planForm, savePlan, deletePlan,
+  toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, assignPlanForm, assignPlan, planForm, savePlan, deletePlan,
   printWorkoutCard, printDocument, downloadReportHtml,
   downloadPrintHtml:()=>downloadPrintHtml(currentPrintTitle,'medpro2-dokument-'+today()+'.html'),
   setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome,
