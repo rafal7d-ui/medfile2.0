@@ -689,12 +689,6 @@ function maybeShowWelcome(){
 function viewDashboard(){
   const [wStart,wEnd] = weekRange();
   const weekSessions = db.sessions.filter((s)=>s.date>=wStart && s.date<=wEnd);
-  const lastMeas = [...db.measurements].sort(byDate).slice(-1)[0];
-  const cutoff = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
-  const vasVals = [...db.painEntries.filter((p)=>p.date>=cutoff).map((p)=>p.vas),
-                   ...db.measurements.filter((m)=>m.date>=cutoff && m.vas!==null && m.vas!==undefined).map((m)=>m.vas)]
-                   .filter((v)=>v!==null && v!==undefined);
-  const avgVas = vasVals.length ? vasVals.reduce((a,b)=>a+b,0)/vasVals.length : null;
   const activity = [
     ...db.measurements.map((m)=>({date:m.date,text:`Pomiar: ${clientById(m.clientId)?.name||''} – ${fmt(m.weight)} kg`})),
     ...db.sessions.map((s)=>({date:s.date,text:`Trening ${s.status==='done'?'wykonany':'zaplanowany'}: ${clientById(s.clientId)?.name||''} – ${s.name||''}`})),
@@ -724,8 +718,6 @@ function viewDashboard(){
   <div class="grid2">
     <div class="stat"><div class="num">${db.clients.length}</div><div class="lbl">Podopieczni</div></div>
     <div class="stat"><div class="num">${weekSessions.length}</div><div class="lbl">Treningi w tym tygodniu (${weekSessions.filter((s)=>s.status==='done').length} wykonanych)</div></div>
-    <div class="stat"><div class="num">${lastMeas?fmtDate(lastMeas.date):'—'}</div><div class="lbl">Ostatni pomiar${lastMeas?' – '+esc(clientById(lastMeas.clientId)?.name||''):''}</div></div>
-    <div class="stat"><div class="num">${avgVas===null?'—':fmt(avgVas)+'/10'}</div><div class="lbl">Średni VAS (30 dni)</div></div>
   </div>
   ${db.clients.length===0?`<div class="card" style="margin-top:14px"><div class="title">Zacznij od pierwszego podopiecznego</div>
     <p class="muted">Albo wczytaj dane przykładowe, żeby od razu zobaczyć wykresy, diagram bólu i raport PDF.</p>
