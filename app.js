@@ -1803,7 +1803,7 @@ function defaultBackupCfg(){
     path:'backup/medpro2-backup.enc.json', token:'', auto:false, sync:true, rememberPassword:false,
     password:'', lastSha:'', lastKnownRemoteSha:'', lastSuccessAt:'', lastSyncAt:'',
     lastUploadedAt:'', lastDownloadedAt:'', lastLocalChangeAt:'', localDirty:false,
-    conflictRemoteSha:'', conflictRemoteCreatedAt:'',
+    conflictRemoteSha:'', conflictRemoteCreatedAt:'', conflictNotifiedSha:'',
     lastError:'', lastCheckAt:'', lastCheckMsg:'', pending:false, conflict:false };
 }
 function loadBackupCfg(){
@@ -2123,7 +2123,7 @@ async function uploadBackupData(cfg, remote, opts){
   cfg.lastSuccessAt = now;
   cfg.lastUploadedAt = now;
   cfg.lastSyncAt = now;
-  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = '';
+  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = ''; cfg.conflictNotifiedSha = '';
   cfg.lastError = '';
   if (localChangeSeq !== seqAtStart) {
     cfg.localDirty = true; cfg.pending = true;
@@ -2158,7 +2158,7 @@ async function downloadBackupData(cfg, remote, opts){
   cfg.lastDownloadedAt = now;
   cfg.lastSyncAt = now;
   cfg.localDirty = false; cfg.pending = false;
-  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = '';
+  cfg.conflict = false; cfg.conflictRemoteSha = ''; cfg.conflictRemoteCreatedAt = ''; cfg.conflictNotifiedSha = '';
   cfg.lastError = '';
   saveBackupCfg(cfg);
   render();
@@ -2169,9 +2169,11 @@ function setSyncConflict(cfg, remote, manual){
   cfg.conflict = true; cfg.pending = true;
   cfg.conflictRemoteSha = remote ? remote.sha : '';
   cfg.conflictRemoteCreatedAt = remote && remote.envelope ? (remote.envelope.createdAt || '') : '';
-  cfg.lastError = 'Konflikt synchronizacji: wersja na GitHubie różni się od danych na tym urządzeniu i są niewysłane zmiany. Nic nie nadpisano — wybierz wersję w sekcji „Backup i synchronizacja” (Więcej).';
+  cfg.lastError = 'Konflikt synchronizacji: wersja na GitHubie różni się od danych na tym urządzeniu i są niewysłane zmiany. Nic nie nadpisano — wybierz wersję w ustawieniach (koło zębate), sekcja „Backup i synchronizacja”.';
+  const firstNotice = cfg.conflictNotifiedSha !== cfg.conflictRemoteSha;
+  cfg.conflictNotifiedSha = cfg.conflictRemoteSha;
   saveBackupCfg(cfg); updateBackupStatusUi();
-  toast('Konflikt synchronizacji — wybierz wersję w zakładce Więcej');
+  if (manual || firstNotice) toast('Konflikt synchronizacji — wybierz wersję w ustawieniach (koło zębate)');
   if (manual && route.view !== 'more') go('more');
   return 'conflict';
 }
@@ -2180,6 +2182,7 @@ async function performSync(opts){
   const manual = !!opts.manual;
   if (backupInProgress) { backupDirtyDuring = true; return false; }
   const cfg = manual ? collectBackupForm() : loadBackupCfg();
+  if (!manual && cfg.conflict) return false;
   if (!manual && !syncEnabled(cfg)) {
     if (cfg.auto && cfg.pending) return performBackup({ manual:false });
     return false;
@@ -2203,13 +2206,13 @@ async function performSync(opts){
     await assertBackupRepoPrivate(cfg);
     const remote = await fetchRemoteBackupFile(cfg);
     if (!remote) {
-      await uploadBackupData(cfg, null, { toast: manual ? 'Wysłano dane na GitHub (pierwszy backup)' : 'Automatyczny backup zapisany' });
+      await uploadBackupData(cfg, null, { toast: manual ? 'Wysłano dane na GitHub (pierwszy backup)' : '' });
       return 'uploaded';
     }
     const knownSha = cfg.lastKnownRemoteSha || cfg.lastSha || '';
     if (remote.sha === knownSha) {
       if (cfg.localDirty || cfg.pending) {
-        await uploadBackupData(cfg, remote, { toast: manual ? 'Wysłano zmiany na GitHub' : 'Automatyczny backup zapisany' });
+        await uploadBackupData(cfg, remote, { toast: manual ? 'Wysłano zmiany na GitHub' : '' });
         return 'uploaded';
       }
       cfg.lastSyncAt = new Date().toISOString();
@@ -2271,6 +2274,7 @@ async function performBackup(opts){
   const manual = !!opts.manual;
   if (backupInProgress) { backupDirtyDuring = true; return false; }
   const cfg = manual ? collectBackupForm() : loadBackupCfg();
+  if (!manual && cfg.conflict) return false;
   try { validateBackupCfg(cfg, { needToken:true, needPassword:true }); }
   catch(e) {
     cfg.pending = true; cfg.lastError = e.message; saveBackupCfg(cfg); updateBackupStatusUi();
@@ -2299,7 +2303,7 @@ async function performBackup(opts){
         return false;
       }
     }
-    await uploadBackupData(cfg, remote, { toast: manual ? 'Zaszyfrowany backup zapisany na GitHubie' : 'Automatyczny backup zapisany' });
+    await uploadBackupData(cfg, remote, { toast: manual ? 'Zaszyfrowany backup zapisany na GitHubie' : '' });
     return true;
   } catch(e) {
     cfg.pending = true; cfg.lastError = e.message || 'Nie udało się wykonać backupu.';
