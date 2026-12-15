@@ -1707,7 +1707,7 @@ function reportHtml(c){
       ${Object.values(latestTests).map((t)=>{const d=TESTS.find((x)=>x.id===t.testId);return `<tr><td>${esc(d?d.name:t.testId)}</td><td><b>${testValueLabel(t.testId,t)}</b></td><td>${fmtDate(t.date)}</td></tr>`;}).join('')}</table></div>`:'<p>Brak wyników testów.</p>'}
     <h3>Wnioski i uwagi trenera</h3>
     <p>${esc(c.reportNotes||'—')}</p>
-    <p class="muted small">Raport wygenerowany w MedPro2.0. Dokument ma charakter informacyjny i nie zastępuje konsultacji lekarskiej/fizjoterapeutycznej.</p>
+    <p class="muted small">Raport wygenerowany w MedPro2.0.</p>
   </div>`;
 }
 function tabReport(c){
