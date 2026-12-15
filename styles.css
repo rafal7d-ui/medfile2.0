@@ -212,3 +212,5 @@ th{color:var(--blue-dark);background:var(--sky)}
 .picker-chips{min-height:46px;align-items:flex-start;overflow-y:hidden}
 .picker-muscles{min-height:40px}
 .chip{line-height:1.25;white-space:nowrap}
+/* Wybór ćwiczenia na telefonie: biała karta do samej górnej krawędzi */
+@media(max-width:699px){.picker{height:100dvh;max-height:none;border-radius:0;padding-top:calc(14px + env(safe-area-inset-top))}}
