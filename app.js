@@ -530,31 +530,47 @@ function exerciseIllustration(ex){
 }
 
 /* ---------- Diagram anatomiczny przód/tył ---------- */
-function bodyDiagram(side, selectedIds, interactive){
+function bodyDiagram(side, selectedIds, interactive, sex){
   const zones = side === 'front' ? PAIN_ZONES_FRONT : PAIN_ZONES_BACK;
   const sel = new Set(selectedIds || []);
+  const female = sex === 'female';
   const detail = side === 'front'
-    ? `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
-       <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
-       <path d="M74 92 q13 10 26 2 q13 8 26 -2" fill="none" stroke="#7fb8cf" stroke-width="3"/>
-       <path d="M100 108 v44 M84 124 h32 M85 140 h30" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>`
+    ? (female
+      ? `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
+         <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
+         <path d="M72 96 q13 12 26 3 q13 9 26 -3" fill="none" stroke="#7fb8cf" stroke-width="3"/>
+         <path d="M100 118 v34" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>
+         <circle cx="100" cy="146" r="2.2" fill="#7fb8cf"/>`
+      : `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
+         <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
+         <path d="M74 92 q13 10 26 2 q13 8 26 -2" fill="none" stroke="#7fb8cf" stroke-width="3"/>
+         <path d="M100 108 v44 M84 124 h32 M85 140 h30" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>`)
     : `<path d="M100 58 v104" stroke="#7fb8cf" stroke-width="3.4" stroke-linecap="round"/>
        <path d="M66 82 q14 22 30 24 M134 82 q-14 22 -30 24" fill="none" stroke="#7fb8cf" stroke-width="3"/>
        <path d="M72 176 q14 12 28 2 q14 10 28 -2" fill="none" stroke="#7fb8cf" stroke-width="3"/>`;
   const dots = zones.map(([id,label,,x,y]) =>
     `<g class="zone-dot ${sel.has(id)?'selected':''}" data-zone="${id}" ${interactive?`tabindex="0" role="button" aria-label="${esc(label)}" onclick="App.toggleZone('${id}')"`:''}>
        <title>${esc(label)}</title><circle cx="${x}" cy="${y}" r="11"/></g>`).join('');
-  return `<svg viewBox="0 0 200 410" role="img" aria-label="Diagram anatomiczny – ${side==='front'?'przód':'tył'}">
+  const hair = female
+    ? `<path d="M76 34 a24 27 0 0 1 48 0 l4 52 q-10 6 -14 -2 l-3 -34 a11 12 0 0 0 -22 0 l-3 34 q-4 8 -14 2 z" fill="#5b3a29"/>`
+    : `<path d="M79 28 a21 25 0 0 1 42 0 l0 -8 a21 18 0 0 0 -42 0 z" fill="#5b3a29"/>`;
+  const torso = female
+    ? `<path d="M64 68 Q100 54 136 68 L124 128 Q122 148 130 162 Q100 174 70 162 Q78 148 76 128 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
+       <path d="M70 160 Q100 174 130 160 L136 198 Q100 210 64 198 Z" fill="#8fcbe4"/>`
+    : `<path d="M60 66 Q100 52 140 66 L132 158 Q100 172 68 158 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
+       <path d="M68 156 Q100 170 132 156 L130 196 Q100 206 70 196 Z" fill="#8fcbe4"/>`;
+  const armW = female ? 21 : 25;
+  const legW = female ? 28 : 31;
+  return `<svg viewBox="0 0 200 410" role="img" aria-label="Diagram anatomiczny – ${side==='front'?'przód':'tył'}${female?' (kobieta)':' (mężczyzna)'}">
     <ellipse cx="100" cy="30" rx="21" ry="26" fill="#f2c49b"/>
-    <path d="M79 28 a21 25 0 0 1 42 0 l0 -8 a21 18 0 0 0 -42 0 z" fill="#5b3a29"/>
+    ${hair}
     <rect x="90" y="50" width="20" height="18" rx="7" fill="#e8b088"/>
-    <path d="M58 74 L38 196" stroke="#e8b088" stroke-width="25" stroke-linecap="round"/>
-    <path d="M142 74 L162 196" stroke="#f2c49b" stroke-width="25" stroke-linecap="round"/>
+    <path d="M${female?64:58} 74 L38 196" stroke="#e8b088" stroke-width="${armW}" stroke-linecap="round"/>
+    <path d="M${female?136:142} 74 L162 196" stroke="#f2c49b" stroke-width="${armW}" stroke-linecap="round"/>
     <ellipse cx="35" cy="220" rx="11" ry="17" fill="#e8b088"/><ellipse cx="165" cy="220" rx="11" ry="17" fill="#f2c49b"/>
-    <path d="M60 66 Q100 52 140 66 L132 158 Q100 172 68 158 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
-    <path d="M68 156 Q100 170 132 156 L130 196 Q100 206 70 196 Z" fill="#8fcbe4"/>
-    <path d="M82 194 L85 356" stroke="#e8b088" stroke-width="31" stroke-linecap="round"/>
-    <path d="M118 194 L115 356" stroke="#f2c49b" stroke-width="31" stroke-linecap="round"/>
+    ${torso}
+    <path d="M82 194 L85 356" stroke="#e8b088" stroke-width="${legW}" stroke-linecap="round"/>
+    <path d="M118 194 L115 356" stroke="#f2c49b" stroke-width="${legW}" stroke-linecap="round"/>
     <ellipse cx="84" cy="380" rx="15" ry="9" fill="#e8b088"/><ellipse cx="116" cy="380" rx="15" ry="9" fill="#f2c49b"/>
     ${detail}${dots}</svg>`;
 }
@@ -754,10 +770,15 @@ function clientListHtml(){
     : emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>');
 }
 function clientForm(id){
-  const c = id ? clientById(id) : {name:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
+  const c = id ? clientById(id) : {name:'',sex:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
   openModal(`<h2>${id?'Edytuj podopiecznego':'Nowy podopieczny'}</h2>
   <form onsubmit="return App.saveClient(event,'${id||''}')">
     <label>Imię i nazwisko *<input name="name" required value="${esc(c.name)}" autocomplete="name"></label>
+    <label>Płeć<select name="sex">
+      <option value="" ${!c.sex?'selected':''}>— wybierz —</option>
+      <option value="female" ${c.sex==='female'?'selected':''}>Kobieta</option>
+      <option value="male" ${c.sex==='male'?'selected':''}>Mężczyzna</option>
+    </select></label>
     <label>Cel współpracy<input name="goal" value="${esc(c.goal)}" placeholder="np. redukcja masy, powrót po urazie kolana"></label>
     <label>Telefon (opcjonalnie)<input name="phone" type="tel" value="${esc(c.phone)}"></label>
     <label>Przeciwwskazania / uwagi medyczne<textarea name="medical" placeholder="Urazy, choroby, leki, zalecenia lekarza…">${esc(c.medical)}</textarea></label>
@@ -772,7 +793,7 @@ function clientForm(id){
 }
 function saveClient(ev,id){
   ev.preventDefault(); const f = new FormData(ev.target);
-  const data = {name:f.get('name').trim(),goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim(),packageSize:num(f.get('packageSize')),packageEnd:f.get('packageEnd')||''};
+  const data = {name:f.get('name').trim(),sex:f.get('sex')||'',goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim(),packageSize:num(f.get('packageSize')),packageEnd:f.get('packageEnd')||''};
   if (id) Object.assign(clientById(id), data);
   else { const c = {id:uid(),createdAt:today(),reportNotes:'',...data}; db.clients.push(c); route.clientId = c.id; route.view='client'; route.tab='pomiary'; }
   saveDb(); closeModal(); render(); toast('Zapisano podopiecznego'); return false;
@@ -803,7 +824,7 @@ function viewClient(){
   <div class="card"><div style="display:flex;gap:13px;align-items:center">
     <span class="avatar" style="width:58px;height:58px;font-size:1.2rem">${esc(initials(c.name))}</span>
     <div class="grow" style="flex:1"><div class="title" style="font-size:1.25rem">${esc(c.name)}</div>
-    <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.phone?' • '+esc(c.phone):''}</div></div></div>
+    <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.sex?` • ${c.sex==='female'?'Kobieta':'Mężczyzna'}`:''}${c.phone?' • '+esc(c.phone):''}</div></div></div>
     ${c.medical?`<p><span class="badge warn">Uwagi medyczne</span><br>${esc(c.medical)}</p>`:''}
     ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}
     <div class="actions"><button class="btn secondary small" onclick="App.clientForm('${c.id}')">Edytuj profil</button></div></div>
@@ -907,8 +928,8 @@ function tabPain(c){
   return `<div class="actions"><button class="btn" onclick="App.painForm('${c.id}')">+ Nowy wpis bólowy</button></div>
   <div class="card"><div class="title">Diagram anatomiczny – ostatnio zaznaczone strefy</div>
     <div class="body-diagram">
-      <div class="body-box"><b>Przód</b>${bodyDiagram('front', last?last.zones:[], false)}</div>
-      <div class="body-box"><b>Tył</b>${bodyDiagram('back', last?last.zones:[], false)}</div>
+      <div class="body-box"><b>Przód</b>${bodyDiagram('front', last?last.zones:[], false, c.sex)}</div>
+      <div class="body-box"><b>Tył</b>${bodyDiagram('back', last?last.zones:[], false, c.sex)}</div>
     </div>
     ${last?`<p class="small">${fmtDate(last.date)} • VAS <b>${fmt(last.vas,0)}/10</b> • ${last.zones.map(zoneLabel).map(esc).join(', ')||'bez stref'}</p>`:'<p class="muted small">Brak wpisów bólowych.</p>'}
   </div>
@@ -928,6 +949,7 @@ function tabPain(c){
     false,{empty:!entries.length})}`;
 }
 function painForm(cid,id){
+  const c = clientById(cid);
   const p = id ? db.painEntries.find((x)=>x.id===id) : {date:today(),zones:[],vas:0,character:'',notes:''};
   painFormZones = new Set(p.zones||[]);
   openModal(`<h2>${id?'Edytuj wpis bólowy':'Nowy wpis bólowy'}</h2>
@@ -935,8 +957,8 @@ function painForm(cid,id){
   <form onsubmit="return App.savePain(event,'${cid}','${id||''}')">
     <label>Data<input type="date" name="date" required value="${p.date||today()}"></label>
     <div class="body-diagram">
-      <div class="body-box"><b>Przód</b><div id="painFront">${bodyDiagram('front',[...painFormZones],true)}</div></div>
-      <div class="body-box"><b>Tył</b><div id="painBack">${bodyDiagram('back',[...painFormZones],true)}</div></div>
+      <div class="body-box"><b>Przód</b><div id="painFront">${bodyDiagram('front',[...painFormZones],true,c?c.sex:'')}</div></div>
+      <div class="body-box"><b>Tył</b><div id="painBack">${bodyDiagram('back',[...painFormZones],true,c?c.sex:'')}</div></div>
     </div>
     <div id="painChips">${zoneChips('front',[...painFormZones])}${zoneChips('back',[...painFormZones])}</div>
     <label>VAS – natężenie bólu (0–10)</label>
@@ -1685,8 +1707,8 @@ function reportHtml(c){
       </table></div>`:'<p>Brak pomiarów.</p>'}
     <h3>Diagram anatomiczny – strefy bólu i zmiany obwodów</h3>
     <div class="body-diagram">
-      <div class="body-box"><b>Przód</b>${bodyDiagram('front',lastPain?lastPain.zones:[],false)}</div>
-      <div class="body-box"><b>Tył</b>${bodyDiagram('back',lastPain?lastPain.zones:[],false)}</div>
+      <div class="body-box"><b>Przód</b>${bodyDiagram('front',lastPain?lastPain.zones:[],false,c.sex)}</div>
+      <div class="body-box"><b>Tył</b>${bodyDiagram('back',lastPain?lastPain.zones:[],false,c.sex)}</div>
     </div>
     <p class="small">${lastPain?`Ostatni wpis bólowy (${fmtDate(lastPain.date)}): VAS ${fmt(lastPain.vas,0)}/10 – ${lastPain.zones.map(zoneLabel).map(esc).join(', ')||'bez stref'}.`:'Brak wpisów bólowych.'}
     ${first&&last&&first!==last?` Zmiany obwodów: klatka ${change('chest')}, talia ${change('waist')}, biodra ${change('hips')}, udo L ${change('thighL')}, ramię L ${change('armL')} (cm).`:''}</p>
