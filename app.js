@@ -185,6 +185,71 @@ function artPoseFor(ex){
   const n=(ex.name||'').toLowerCase(), eq=(ex.equipment||'').toLowerCase(), cat=ex.category||'';
   const has=(...ws)=>ws.some(w=>n.includes(w));
 
+  /* Poprawki grafik wg listy Rafała 2026-12-15 */
+  if(has('butterfly'))return'butterfly2';
+  if(has('dipy na poręczach'))return'dips-parallel';
+  if(has('dipy na krześle'))return'dips-chair';
+  if(has('suwnicy smitha')&&has('wyciskanie'))return'smith-bench2';
+  if(has('landmine'))return'landmine2';
+  if(has('podciąganie z asystą'))return'assisted-pullup';
+  if(has('t-bar'))return'tbar2';
+  if(has('pullover'))return'pullover2b';
+  if(has('shrugsy'))return'shrugs';
+  if(has('ławce rzymskiej'))return'roman-chair';
+  if(has('rumuński'))return'rdl2';
+  if(has('good morning'))return'good-morning2';
+  if(has('zginanie nóg na maszynie siedząc'))return'leg-curl-seated2';
+  if(has('zginanie nóg na maszynie leżąc'))return'leg-curl-lying2';
+  if(has('wyciskanie hantli na ławce płaskiej'))return'db-bench2';
+  if(has('bokiem na wyciągu'))return'cable-lateral-low';
+  if(has('odwrotne rozpiętki'))return'reverse-fly2';
+  if(has('odwodzenie ramion w tył na bramie'))return'cable-reverse-fly';
+  if(has('odwodzenie ramienia w bok jednorącz'))return'incline-lateral-1arm';
+  if(has('nad głowę siedząc'))return'ohp-db-seated';
+  if(has('przysiad ze sztangą z przodu','przysiad przedni'))return'front-squat2';
+  if(has('leg press','suwnicy ukośnej'))return has('wspięcia')?'calf-legpress':'leg-press2';
+  if(has('hack squat'))return'hack-squat2';
+  if(has('bułgarski'))return'bulgarian2';
+  if(has('box jump','wskoki na skrzynię'))return'box-jump2';
+  if(has('wejścia na skrzynię','wejście na skrzynię'))return'step-up2';
+  if(has('odwodzenie nóg na maszynie'))return'abduction2';
+  if(has('odwodzenie nogi na wyciągu'))return'cable-abduction';
+  if(has('kickback na wyciągu'))return'cable-kickback2';
+  if(has('przywodzenie nóg'))return'adduction2';
+  if(has('plank kopenhaski'))return'copenhagen';
+  if(has('wspięcia na palce siedząc'))return'calf-seated2';
+  if(has('młotkowe na modlitewniku'))return'preacher-hammer';
+  if(has('młotkowe'))return'hammer-neutral';
+  if(has('bayesian'))return'bayesian-curl';
+  if(has('modlitewniku ze sztangą'))return'preacher-bb';
+  if(has('modlitewniku z hantlą'))return'preacher-db';
+  if(has('pushdown','prostowanie ramion na wyciągu'))return'pushdown2';
+  if(has('prostowanie ramion nad głową'))return'overhead-ext2';
+  if(has('woodchopper'))return'woodchopper2';
+  if(has('ski erg','ergometr narciarski'))return'ski-erg';
+  if(has('tureckie'))return'turkish-getup';
+  if(has('pompki diamentowe'))return'pushup-diamond';
+  if(has('pompki szerokie'))return'pushup-wide';
+  if(has('pompki z nogami'))return'pushup-feet-box';
+  if(has('pompki o podwyższenie'))return'pushup-incline2';
+  if(has('łucznika'))return'pushup-archer';
+  if(has('pseudo planche'))return'pushup-planche';
+  if(has('hinduskie'))return'pushup-hindu';
+  if(has('pike'))return'pike2';
+  if(has('pompki przy ścianie'))return'pushup-wall';
+  if(has('pompki'))return'pushup-classic';
+  if(has('snow angel'))return'snow-angel2';
+  if(has('podciąganie nachwytem'))return'pullup-over2';
+  if(has('podciąganie podchwytem'))return'pullup-under2';
+  if(has('australijskie'))return'australian2';
+  if(has('scapular'))return'scapular-pull';
+  if(has('zwis na drążku'))return'dead-hang2';
+  if(has('superman'))return'superman2';
+  if(has('bird'))return'bird-dog2';
+  if(has('wyciskanie na maszynie siedząc'))return'machine-press';
+  if(has('prostowanie nóg'))return'leg-extension2';
+  if(has('ściąganie drążka'))return'lat-pulldown2';
+
   /* Warianty szczegółowe: kąt ławki, chwyt, sprzęt */
   if(has('skosie dodatnim')&&eq.includes('hantle'))return'bench-incline-db';
   if(has('skosie dodatnim'))return'bench-incline-bb';
@@ -871,7 +936,7 @@ function renderPickerList(){
   const currentId=row.querySelector('.ex-id').value;
   const norm=(t)=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
   const nq=norm(q);
-  const list=allExercises().filter((e)=>
+  const list=allExercises().slice().sort((a,b)=>a.muscle.localeCompare(b.muscle,'pl')||a.name.localeCompare(b.name,'pl')).filter((e)=>
     (!cat||e.category===cat) && (!muscle||e.muscle===muscle) &&
     (!nq || norm(e.name+' '+e.muscle+' '+e.equipment+' '+e.category).includes(nq)));
   const el=document.getElementById('pickerList');
@@ -1078,9 +1143,9 @@ function exerciseListHtml(){
     const inCat=list.filter((e)=>e.category===cat);
     if(!inCat.length) return;
     html+=`<h2 class="sec">${cat} (${inCat.length})</h2>`;
-    const muscles=[...new Set(inCat.map((e)=>e.muscle))];
+    const muscles=[...new Set(inCat.map((e)=>e.muscle))].sort((a,b)=>a.localeCompare(b,'pl'));
     muscles.forEach((m)=>{
-      html+=`<h3>${esc(m)}</h3><div class="list">${inCat.filter((e)=>e.muscle===m).map(exerciseCard).join('')}</div>`;
+      html+=`<h3>${esc(m)}</h3><div class="list">${inCat.filter((e)=>e.muscle===m).sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(exerciseCard).join('')}</div>`;
     });
   });
   const other=list.filter((e)=>!['Siłownia','Masa ciała','Kinezyterapia'].includes(e.category));
