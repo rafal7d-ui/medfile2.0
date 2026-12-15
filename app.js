@@ -652,9 +652,86 @@ function exerciseOptions(selectedId){
     return `<optgroup label="${cat}">${list.map((e)=>`<option value="${e.id}" ${e.id===selectedId?'selected':''}>${esc(e.name)} – ${esc(e.muscle)}</option>`).join('')}</optgroup>`;
   }).join('');
 }
+
+/* ---------- Wybór ćwiczenia: wyszukiwarka + filtry ---------- */
+function exercisePickLabel(id){
+  const ex = id ? exById(id) : null;
+  if(!ex) return '<span class="ex-pick-name muted">Wybierz ćwiczenie…</span><span class="ex-pick-arrow">›</span>';
+  return `<span class="ex-pick-main"><span class="ex-pick-name">${esc(ex.name)}</span>
+    <span class="ex-pick-meta">${esc(ex.category)} · ${esc(ex.muscle)} · ${esc(ex.equipment)}</span></span>
+    <span class="ex-pick-arrow">›</span>`;
+}
+let pickerState = null;
+function openExercisePicker(btn){
+  pickerState = {row: btn.closest('.exercise-row'), q:'', cat:'', muscle:''};
+  let root = document.getElementById('pickerRoot');
+  if(!root){ root = document.createElement('div'); root.id='pickerRoot'; document.body.appendChild(root); }
+  root.innerHTML = `<div class="picker-back" onclick="if(event.target===this)App.closeExercisePicker()">
+    <div class="picker" role="dialog" aria-modal="true" aria-label="Wybór ćwiczenia">
+      <div class="picker-head">
+        <div class="picker-title">Wybierz ćwiczenie</div>
+        <button type="button" class="picker-close" aria-label="Zamknij" onclick="App.closeExercisePicker()">×</button>
+      </div>
+      <input id="pickerSearch" class="picker-search" type="search" placeholder="Szukaj: np. wyciskanie, przysiad, bark…"
+        autocomplete="off" oninput="App.pickerSearch(this.value)">
+      <div class="picker-chips" id="pickerCats"></div>
+      <div class="picker-chips picker-muscles" id="pickerMuscles"></div>
+      <div class="picker-list" id="pickerList"></div>
+    </div></div>`;
+  renderPicker();
+  setTimeout(()=>{ const i=document.getElementById('pickerSearch'); if(i) i.focus(); }, 60);
+}
+function closeExercisePicker(){
+  const root=document.getElementById('pickerRoot'); if(root) root.innerHTML='';
+  pickerState=null;
+}
+function pickerSearch(v){ if(pickerState){ pickerState.q=v.trim().toLowerCase(); renderPickerList(); } }
+function pickerSetCat(c){ if(pickerState){ pickerState.cat=c; pickerState.muscle=''; renderPicker(); } }
+function pickerSetMuscle(m){ if(pickerState){ pickerState.muscle=(pickerState.muscle===m?'':m); renderPicker(); } }
+function pickerChoose(id){
+  if(!pickerState) return;
+  const row=pickerState.row;
+  row.querySelector('.ex-id').value=id;
+  row.querySelector('.ex-pick').innerHTML=exercisePickLabel(id);
+  closeExercisePicker();
+}
+function renderPicker(){
+  const cats=['','Siłownia','Masa ciała','Kinezyterapia'];
+  document.getElementById('pickerCats').innerHTML = cats.map((c)=>
+    `<button type="button" class="chip ${pickerState.cat===c?'on':''}" onclick="App.pickerSetCat('${c}')">${c||'Wszystkie'}</button>`).join('');
+  const muscles=[...new Set(allExercises()
+    .filter((e)=>!pickerState.cat||e.category===pickerState.cat)
+    .map((e)=>e.muscle).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
+  document.getElementById('pickerMuscles').innerHTML = muscles.map((m)=>
+    `<button type="button" class="chip chip-sm ${pickerState.muscle===m?'on':''}" onclick="App.pickerSetMuscle('${esc(m).replace(/'/g,"\\'")}')">${esc(m)}</button>`).join('');
+  renderPickerList();
+}
+function renderPickerList(){
+  const {q,cat,muscle,row}=pickerState;
+  const currentId=row.querySelector('.ex-id').value;
+  const norm=(t)=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+  const nq=norm(q);
+  const list=allExercises().filter((e)=>
+    (!cat||e.category===cat) && (!muscle||e.muscle===muscle) &&
+    (!nq || norm(e.name+' '+e.muscle+' '+e.equipment+' '+e.category).includes(nq)));
+  const el=document.getElementById('pickerList');
+  if(!list.length){ el.innerHTML='<div class="empty">Brak ćwiczeń dla tych filtrów. Zmień wyszukiwanie albo kategorię.</div>'; return; }
+  const groups={};
+  list.forEach((e)=>{ (groups[e.muscle||'Inne'] ||= []).push(e); });
+  el.innerHTML = Object.keys(groups).sort((a,b)=>a.localeCompare(b,'pl')).map((g)=>`
+    <div class="picker-group">${esc(g)} <span class="muted">(${groups[g].length})</span></div>
+    ${groups[g].map((e)=>`<button type="button" class="picker-item ${e.id===currentId?'sel':''}" onclick="App.pickerChoose('${esc(e.id)}')">
+      <span class="picker-item-main"><span class="picker-item-name">${esc(e.name)}</span>
+      <span class="picker-item-meta">${esc(e.category)} · ${esc(e.equipment)} · ${esc(e.level)}</span></span>
+      ${e.id===currentId?'<span class="picker-check">✓</span>':''}
+    </button>`).join('')}`).join('');
+}
+
 function exerciseRowHtml(e={}){
   return `<div class="exercise-row">
-    <label>Ćwiczenie<select class="ex-id">${exerciseOptions(e.exerciseId)}</select></label>
+    <label>Ćwiczenie</label>
+    <input type="hidden" class="ex-id" value="${esc(e.exerciseId||'')}">
+    <button type="button" class="ex-pick" onclick="App.openExercisePicker(this)">${exercisePickLabel(e.exerciseId)}</button>
     <div class="form-grid">
       <label>Serie<input class="ex-sets" type="number" min="1" step="1" value="${e.sets??3}"></label>
       <label>Powtórzenia<input class="ex-reps" type="number" min="0" step="1" value="${e.reps??10}"></label>
@@ -1780,7 +1857,7 @@ window.App={
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
-  installApp,
+  installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),
   backupNow:()=>performBackup({manual:true}),
   clientSearch:(v)=>{ui.clientQ=v;document.getElementById('clientList').innerHTML=clientListHtml();},

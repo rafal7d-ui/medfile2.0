@@ -1,5 +1,5 @@
 /* MedPro2.0 service worker – offline-first */
-const CACHE = 'medpro2-v4';
+const CACHE = 'medpro2-v5';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './exercises.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
