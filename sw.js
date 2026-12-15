@@ -1,5 +1,5 @@
 /* MedPro2.0 service worker – offline-first, szybkie aktualizacje */
-const CACHE = 'medpro2-v28';
+const CACHE = 'medpro2-v29';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './exercises.js', './art.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
