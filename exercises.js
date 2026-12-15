@@ -1345,48 +1345,6 @@ window.MEDPRO_EXERCISES = [
   "custom": false
  },
  {
-  "id": "bw-009",
-  "name": "Pike push-up",
-  "category": "Masa ciała",
-  "muscle": "Barki",
-  "equipment": "Masa ciała",
-  "level": "Średni",
-  "pattern": "push_v",
-  "technique": "Napnij pośladki i brzuch, żebra skieruj w dół. Wyciskaj w linii nad środkiem ciała, nie przeprostowuj odcinka lędźwiowego; głowa cofa się lekko, by sztanga/hantle przeszły blisko twarzy.",
-  "prevention": "Wymaga mobilności barków i odcinka piersiowego; przy bólu zamień na wariant z hantlami lub landmine.",
-  "mistakes": "Przeprost lędźwi, wypychanie głowy w przód, niepełny zakres.",
-  "video": "https://www.youtube.com/results?search_query=Pike+push-up+technika",
-  "custom": false
- },
- {
-  "id": "bw-008",
-  "name": "Pompki hinduskie",
-  "category": "Masa ciała",
-  "muscle": "Barki",
-  "equipment": "Masa ciała",
-  "level": "Średni",
-  "pattern": "push_h",
-  "technique": "Ustaw łopatki w retrakcji i depresji, utrzymuj neutralny kręgosłup. Prowadź obciążenie w kontrolowanej linii, łokcie ok. 45–75° od tułowia, pełny, bezbolesny zakres ruchu; wydech w fazie wysiłku.",
-  "prevention": "Rozgrzej barki i rotatory; progresuj ciężar stopniowo. Przy bólu barku zmniejsz zakres/chwyt i skonsultuj technikę.",
-  "mistakes": "Odbijanie ciężaru od klatki, odrywanie pośladków, łokcie szeroko 90°, brak kontroli opuszczania.",
-  "video": "https://www.youtube.com/results?search_query=Pompki+hinduskie+technika",
-  "custom": false
- },
- {
-  "id": "bw-007",
-  "name": "Pompki pseudo planche",
-  "category": "Masa ciała",
-  "muscle": "Barki",
-  "equipment": "Masa ciała",
-  "level": "Zaawansowany",
-  "pattern": "push_h",
-  "technique": "Ustaw łopatki w retrakcji i depresji, utrzymuj neutralny kręgosłup. Prowadź obciążenie w kontrolowanej linii, łokcie ok. 45–75° od tułowia, pełny, bezbolesny zakres ruchu; wydech w fazie wysiłku.",
-  "prevention": "Rozgrzej barki i rotatory; progresuj ciężar stopniowo. Przy bólu barku zmniejsz zakres/chwyt i skonsultuj technikę.",
-  "mistakes": "Odbijanie ciężaru od klatki, odrywanie pośladków, łokcie szeroko 90°, brak kontroli opuszczania.",
-  "video": "https://www.youtube.com/results?search_query=Pompki+pseudo+planche+technika",
-  "custom": false
- },
- {
   "id": "bw-021",
   "name": "Snow angel w leżeniu na brzuchu",
   "category": "Masa ciała",
@@ -1569,34 +1527,6 @@ window.MEDPRO_EXERCISES = [
   "custom": false
  },
  {
-  "id": "bw-050",
-  "name": "Crab walk – chód kraba",
-  "category": "Masa ciała",
-  "muscle": "Całe ciało",
-  "equipment": "Masa ciała",
-  "level": "Średni",
-  "pattern": "mobility",
-  "technique": "Ruch powolny, w bezbolesnym zakresie, z oddechem. Nie forsuj końcowej pozycji; celem jest jakość i kontrola, nie maksymalny zakres za wszelką cenę.",
-  "prevention": "Zakres bezbolesny; ból ostry = stop. Regularność ważniejsza niż intensywność.",
-  "mistakes": "Forsowanie zakresu, ból, wstrzymywanie oddechu.",
-  "video": "https://www.youtube.com/results?search_query=Crab+walk+-+chód+kraba+technika",
-  "custom": false
- },
- {
-  "id": "bw-049",
-  "name": "Inchworm",
-  "category": "Masa ciała",
-  "muscle": "Całe ciało",
-  "equipment": "Masa ciała",
-  "level": "Początkujący",
-  "pattern": "mobility",
-  "technique": "Ruch powolny, w bezbolesnym zakresie, z oddechem. Nie forsuj końcowej pozycji; celem jest jakość i kontrola, nie maksymalny zakres za wszelką cenę.",
-  "prevention": "Zakres bezbolesny; ból ostry = stop. Regularność ważniejsza niż intensywność.",
-  "mistakes": "Forsowanie zakresu, ból, wstrzymywanie oddechu.",
-  "video": "https://www.youtube.com/results?search_query=Inchworm+technika",
-  "custom": false
- },
- {
   "id": "bw-051",
   "name": "Wykrok z rotacją tułowia",
   "category": "Masa ciała",
@@ -1622,20 +1552,6 @@ window.MEDPRO_EXERCISES = [
   "prevention": "Stopniowo zwiększaj głębokość i ciężar; wzmacniaj pośladki i mobilność kostek/bioder. Kolana nie zapadają się do środka.",
   "mistakes": "Zapadanie kolan do środka, odrywanie pięt, zaokrąglanie pleców w dole.",
   "video": "https://www.youtube.com/results?search_query=Pistol+squat+technika",
-  "custom": false
- },
- {
-  "id": "bw-027",
-  "name": "Pistol squat z asystą",
-  "category": "Masa ciała",
-  "muscle": "Czworogłowe uda",
-  "equipment": "Masa ciała",
-  "level": "Średni",
-  "pattern": "squat",
-  "technique": "Stopy na szerokość bioder/barków, całe stopy dociskaj do podłoża. Kolana podążają za linią palców, biodra i kolana zginają się równocześnie, tułów stabilny; wstań, odpychając podłogę.",
-  "prevention": "Stopniowo zwiększaj głębokość i ciężar; wzmacniaj pośladki i mobilność kostek/bioder. Kolana nie zapadają się do środka.",
-  "mistakes": "Zapadanie kolan do środka, odrywanie pięt, zaokrąglanie pleców w dole.",
-  "video": "https://www.youtube.com/results?search_query=Pistol+squat+z+asystą+technika",
   "custom": false
  },
  {
@@ -1975,20 +1891,6 @@ window.MEDPRO_EXERCISES = [
   "custom": false
  },
  {
-  "id": "bw-035",
-  "name": "Przysiad kozacki",
-  "category": "Masa ciała",
-  "muscle": "Przywodziciele",
-  "equipment": "Masa ciała",
-  "level": "Średni",
-  "pattern": "squat",
-  "technique": "Stopy na szerokość bioder/barków, całe stopy dociskaj do podłoża. Kolana podążają za linią palców, biodra i kolana zginają się równocześnie, tułów stabilny; wstań, odpychając podłogę.",
-  "prevention": "Stopniowo zwiększaj głębokość i ciężar; wzmacniaj pośladki i mobilność kostek/bioder. Kolana nie zapadają się do środka.",
-  "mistakes": "Zapadanie kolan do środka, odrywanie pięt, zaokrąglanie pleców w dole.",
-  "video": "https://www.youtube.com/results?search_query=Przysiad+kozacki+technika",
-  "custom": false
- },
- {
   "id": "bw-036",
   "name": "Wykrok boczny",
   "category": "Masa ciała",
@@ -2056,20 +1958,6 @@ window.MEDPRO_EXERCISES = [
   "prevention": "Progresuj obciążenie stopniowo (ścięgno Achillesa); pełny zakres i pauza zamiast sprężynowania.",
   "mistakes": "Sprężynowanie, niepełny zakres, zginanie kolan.",
   "video": "https://www.youtube.com/results?search_query=Wspięcia+na+palce+jednonóż+technika",
-  "custom": false
- },
- {
-  "id": "kin-014",
-  "name": "Cross-body stretch barku",
-  "category": "Kinezyterapia",
-  "muscle": "Barki",
-  "equipment": "Masa ciała",
-  "level": "Początkujący",
-  "pattern": "stretch",
-  "technique": "Wejdź w pozycję do uczucia łagodnego rozciągania (nie bólu), utrzymaj 20–45 s i oddychaj spokojnie. Nie sprężynuj.",
-  "prevention": "Rozciąganie nie powinno wywoływać bólu ani drętwienia; przy objawach neurologicznych przerwij i skonsultuj.",
-  "mistakes": "Sprężynowanie, ból zamiast rozciągania, wstrzymywanie oddechu.",
-  "video": "https://www.youtube.com/results?search_query=Cross-body+stretch+barku+technika",
   "custom": false
  },
  {
@@ -2252,20 +2140,6 @@ window.MEDPRO_EXERCISES = [
   "prevention": "Zakres bezbolesny; ból ostry = stop. Regularność ważniejsza niż intensywność.",
   "mistakes": "Forsowanie zakresu, ból, wstrzymywanie oddechu.",
   "video": "https://www.youtube.com/results?search_query=Oddychanie+przeponowe+leżąc+technika",
-  "custom": false
- },
- {
-  "id": "kin-032",
-  "name": "Ruchy miednicą leżąc (pelvic tilts)",
-  "category": "Kinezyterapia",
-  "muscle": "Brzuch",
-  "equipment": "Mata",
-  "level": "Początkujący",
-  "pattern": "core",
-  "technique": "Utrzymuj neutralną miednicę i napięty brzuch jak do przyjęcia uderzenia. Oddychaj spokojnie, nie wstrzymuj oddechu bez potrzeby; ruch kończyn nie zmienia ustawienia tułowia.",
-  "prevention": "Przy bólu pleców wybieraj warianty antyrotacyjne i izometryczne; unikaj forsownego zginania kręgosłupa pod obciążeniem.",
-  "mistakes": "Wstrzymywanie oddechu, zapadanie lędźwi, ruch szyją zamiast tułowiem.",
-  "video": "https://www.youtube.com/results?search_query=Ruchy+miednicą+leżąc+(pelvic+tilts)+technika",
   "custom": false
  },
  {
@@ -2605,20 +2479,6 @@ window.MEDPRO_EXERCISES = [
   "custom": false
  },
  {
-  "id": "kin-026",
-  "name": "Ekscentryczne prostowanie nadgarstka",
-  "category": "Kinezyterapia",
-  "muscle": "Przedramiona",
-  "equipment": "Hantle",
-  "level": "Średni",
-  "pattern": "iso_arm",
-  "technique": "Łokieć stabilny przy tułowiu lub podparty. Pełny zakres ruchu, kontrolowana faza opuszczania (2–3 s), bez pomocy tułowia.",
-  "prevention": "Progresuj powoli, by chronić ścięgna łokcia; pełny zakres bez przeprostu.",
-  "mistakes": "Bujanie tułowiem, niepełny zakres, szybkie opuszczanie.",
-  "video": "https://www.youtube.com/results?search_query=Ekscentryczne+prostowanie+nadgarstka+technika",
-  "custom": false
- },
- {
   "id": "kin-024",
   "name": "Neuromobilizacja nerwu pośrodkowego",
   "category": "Kinezyterapia",
@@ -2798,20 +2658,6 @@ window.MEDPRO_EXERCISES = [
   "prevention": "Zakres bezbolesny; ból ostry = stop. Regularność ważniejsza niż intensywność.",
   "mistakes": "Forsowanie zakresu, ból, wstrzymywanie oddechu.",
   "video": "https://www.youtube.com/results?search_query=Alfabet+kostką+technika",
-  "custom": false
- },
- {
-  "id": "kin-062",
-  "name": "Automasaż łydki wałkiem",
-  "category": "Kinezyterapia",
-  "muscle": "Łydki",
-  "equipment": "Wałek",
-  "level": "Początkujący",
-  "pattern": "stretch",
-  "technique": "Wejdź w pozycję do uczucia łagodnego rozciągania (nie bólu), utrzymaj 20–45 s i oddychaj spokojnie. Nie sprężynuj.",
-  "prevention": "Rozciąganie nie powinno wywoływać bólu ani drętwienia; przy objawach neurologicznych przerwij i skonsultuj.",
-  "mistakes": "Sprężynowanie, ból zamiast rozciągania, wstrzymywanie oddechu.",
-  "video": "https://www.youtube.com/results?search_query=Automasaż+łydki+wałkiem+technika",
   "custom": false
  },
  {

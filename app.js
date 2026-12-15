@@ -229,6 +229,27 @@ function artPoseFor(ex){
   const n=(ex.name||'').toLowerCase(), eq=(ex.equipment||'').toLowerCase(), cat=ex.category||'';
   const has=(...ws)=>ws.some(w=>n.includes(w));
 
+  /* Lista Rafała 2026-12-15: osobne grafiki per ćwiczenie */
+  if(has('wall slides'))return'wall-slides';
+  if(has('finger ladder','wspinaczka palcami'))return'finger-ladder';
+  if(has('zgięcie barku z laską'))return'shoulder-flexion-stick';
+  if(has('retrakcja łopatek'))return'scapular-retraction-band';
+  if(has('spanish squat'))return'spanish-squat';
+  if(has('prone t'))return'prone-t';
+  if(has('prone w'))return'prone-w';
+  if(has('prone y'))return'prone-y';
+  if(has('odwodzenie biodra stojąc'))return'hip-abduction-band';
+  if(has('rotacja zewnętrzna biodra'))return'hip-er-seated';
+  if(has('star excursion'))return'star-excursion';
+  if(has('y-balance'))return'y-balance';
+  if(has('neuromobilizacja nerwu łokciowego'))return'neuro-ulnar';
+  if(has('neuromobilizacja nerwu pośrodkowego'))return'neuro-median';
+  if(has('ślizgi ścięgien'))return'tendon-glides';
+  if(has('rozciąganie dźwigacza'))return'levator-stretch';
+  if(has('rozciąganie mięśnia czworobocznego'))return'trap-stretch';
+  if(has('shrimp'))return'shrimp-squat';
+  if(has('bułgarski z masą ciała'))return'bulgarian-bw';
+
   /* Audyt grafik 2026-12-15: poprawne przypisania */
   if(has('podciąganie chwytem neutralnym'))return'pullup-neutral';
   if(has('unoszenie nóg w zwisie'))return'hanging-leg-raise2';
@@ -469,6 +490,7 @@ function artPoseFor(ex){
 }
 
 function exerciseIllustration(ex){
+  if (ex.photo && String(ex.photo).startsWith('data:image/')) return `<img src="${esc(ex.photo)}" alt="Zdjęcie: ${esc(ex.name)}" style="width:100%;height:100%;object-fit:cover">`;
   if (ex.imageUrl) return `<img src="${esc(ex.imageUrl)}" alt="Ilustracja: ${esc(ex.name)}" style="width:100%;height:100%;object-fit:cover">`;
   const art = window.MEDPRO_ART && window.MEDPRO_ART[artPoseFor(ex)];
   if (art) return `<img src="${art}" alt="Ilustracja: ${esc(ex.name)}" style="width:100%;height:100%;object-fit:contain;background:#fff">`;
@@ -1235,6 +1257,7 @@ function renderPickerList(){
   el.innerHTML = Object.keys(groups).sort((a,b)=>a.localeCompare(b,'pl')).map((g)=>`
     <div class="picker-group">${esc(g)} <span class="muted">(${groups[g].length})</span></div>
     ${groups[g].map((e)=>`<button type="button" class="picker-item ${e.id===currentId?'sel':''}" onclick="App.pickerChoose('${esc(e.id)}')">
+      <span class="picker-thumb">${exerciseIllustration(e)}</span>
       <span class="picker-item-main"><span class="picker-item-name">${esc(e.name)}</span>
       <span class="picker-item-meta">${esc(e.category)} · ${esc(e.equipment)} · ${esc(e.level)}</span></span>
       ${e.id===currentId?'<span class="picker-check">✓</span>':''}
@@ -1550,8 +1573,51 @@ function exerciseDetail(id, clientId){
       <button class="btn danger" onclick="App.deleteCustomExercise('${e.id}')">Usuń</button>`:''}
     </div>`);
 }
+let pendingCustomPhoto='';
+function photoTargetSize(w,h,max){
+  const m=max||800, longest=Math.max(w,h);
+  if(!longest||longest<=m) return {w:Math.max(1,Math.round(w)),h:Math.max(1,Math.round(h))};
+  const k=m/longest; return {w:Math.max(1,Math.round(w*k)),h:Math.max(1,Math.round(h*k))};
+}
+function customPhotoPreviewHtml(){
+  return pendingCustomPhoto
+    ? `<img class="photo-preview" src="${esc(pendingCustomPhoto)}" alt="Podgląd zdjęcia ćwiczenia">
+       <span class="muted small">Zdjęcie zapisane w aplikacji (ok. ${Math.max(1,Math.round(pendingCustomPhoto.length*3/4/1024))} KB), działa offline.</span>`
+    : '<span class="muted small">Brak zdjęcia — pokaże się ilustracja z biblioteki.</span>';
+}
+function customPhotoChanged(input){
+  const file=input.files&&input.files[0]; input.value='';
+  if(!file) return;
+  const url=URL.createObjectURL(file), img=new Image();
+  img.onload=()=>{
+    URL.revokeObjectURL(url);
+    const size=photoTargetSize(img.naturalWidth,img.naturalHeight,800);
+    const canvas=document.createElement('canvas'); canvas.width=size.w; canvas.height=size.h;
+    canvas.getContext('2d').drawImage(img,0,0,size.w,size.h);
+    const done=(blob)=>{
+      if(!blob){ toast('Nie udało się przetworzyć zdjęcia'); return; }
+      const reader=new FileReader();
+      reader.onload=()=>{ pendingCustomPhoto=String(reader.result||'');
+        const box=document.getElementById('customPhotoBox'); if(box) box.innerHTML=customPhotoPreviewHtml();
+        const rm=document.getElementById('customPhotoRemove'); if(rm) rm.style.display='';
+        toast('Dodano zdjęcie ćwiczenia'); };
+      reader.readAsDataURL(blob);
+    };
+    if(canvas.toBlob) canvas.toBlob((b)=>{ if(b&&b.type==='image/webp') done(b); else canvas.toBlob(done,'image/jpeg',0.8); },'image/webp',0.8);
+    else { pendingCustomPhoto=canvas.toDataURL('image/jpeg',0.8);
+      const box=document.getElementById('customPhotoBox'); if(box) box.innerHTML=customPhotoPreviewHtml(); }
+  };
+  img.onerror=()=>{ URL.revokeObjectURL(url); toast('Nie udało się wczytać zdjęcia'); };
+  img.src=url;
+}
+function customPhotoRemove(){
+  pendingCustomPhoto='';
+  const box=document.getElementById('customPhotoBox'); if(box) box.innerHTML=customPhotoPreviewHtml();
+  const rm=document.getElementById('customPhotoRemove'); if(rm) rm.style.display='none';
+}
 function customExerciseForm(id, cloneId){
   const base=id?exById(id):(cloneId?exById(cloneId):null);
+  pendingCustomPhoto=(base&&base.photo&&String(base.photo).startsWith('data:image/'))?base.photo:'';
   const e=base?{...base,name:id?base.name:base.name+' – moja wersja'}:
     {name:'',category:'Kinezyterapia',muscle:'',equipment:'Masa ciała',level:'Początkujący',pattern:'mobility',technique:'',prevention:'',mistakes:'',annotation:'',video:'',imageUrl:''};
   openModal(`<h2>${id?'Edytuj własne ćwiczenie':'Własne ćwiczenie / wersja'}</h2>
@@ -1569,6 +1635,15 @@ function customExerciseForm(id, cloneId){
     <label>Typowe błędy<textarea name="mistakes">${esc(e.mistakes)}</textarea></label>
     <label>Moje adnotacje techniczne<textarea name="annotation" placeholder="Wskazówki dla konkretnych podopiecznych, regresje/progresje…">${esc(e.annotation||'')}</textarea></label>
     <label>Link wideo (opcjonalnie)<input name="video" type="url" value="${esc(e.video||'')}" placeholder="https://…"></label>
+    <div class="photo-field">
+      <span class="photo-label">Własne zdjęcie ćwiczenia (opcjonalnie)</span>
+      <div id="customPhotoBox" class="photo-box">${customPhotoPreviewHtml()}</div>
+      <div class="actions">
+        <label class="btn secondary photo-btn">📷 Dodaj zdjęcie<input type="file" accept="image/*" hidden onchange="App.customPhotoChanged(this)"></label>
+        <button type="button" class="btn danger small" id="customPhotoRemove" style="${pendingCustomPhoto?'':'display:none'}" onclick="App.customPhotoRemove()">Usuń zdjęcie</button>
+      </div>
+      <p class="hint">Zdjęcie zmniejsza się na urządzeniu (maks. 800 px, zwykle poniżej 200 KB), działa offline i synchronizuje się w zaszyfrowanym backupie. Duże zdjęcia zwiększają rozmiar backupu, więc nie dodawaj ich bez potrzeby.</p>
+    </div>
     <label>Link do własnego obrazu (opcjonalnie, online)<input name="imageUrl" type="url" value="${esc(e.imageUrl||'')}" placeholder="https://…"></label>
     <div class="actions"><button class="btn" type="submit">Zapisz ćwiczenie</button></div></form>`);
 }
@@ -1579,7 +1654,8 @@ function saveCustomExercise(ev,id){
     level:f.get('level'),pattern:f.get('pattern'),technique:f.get('technique').trim(),prevention:f.get('prevention').trim(),
     mistakes:f.get('mistakes').trim(),annotation:f.get('annotation').trim(),
     video:f.get('video').trim()||('https://www.youtube.com/results?search_query='+encodeURIComponent(name+' technika')),
-    imageUrl:f.get('imageUrl').trim(),custom:true};
+    imageUrl:f.get('imageUrl').trim(),
+    photo:(pendingCustomPhoto&&pendingCustomPhoto.startsWith('data:image/'))?pendingCustomPhoto:'',custom:true};
   if(id) Object.assign(db.customExercises.find((x)=>x.id===id),data);
   else db.customExercises.push({id:'custom-'+uid(),...data});
   saveDb(); closeModal(); render(); toast('Zapisano ćwiczenie'); return false;
@@ -1919,6 +1995,13 @@ function validateDbShape(data){
     if (!Array.isArray(data[key])) throw new Error('Plik nie zawiera prawidłowej bazy MedPro2.0.');
     out[key] = data[key];
   }
+  out.customExercises = out.customExercises.map((e)=>{
+    if (!e || typeof e !== 'object') return e;
+    if (e.photo !== undefined && !(typeof e.photo === 'string' && e.photo.startsWith('data:image/'))) {
+      const copy = {...e}; delete copy.photo; return copy;
+    }
+    return e;
+  });
   return out;
 }
 /* --- Kodowanie base64 / UTF-8 --- */
@@ -2905,8 +2988,9 @@ function renderLive(){
       const ssNext=ss&&ei<live.exercises.length-1&&live.exercises[ei+1].superset===ss;
       const rec=exerciseRecords(live.clientId,e.exerciseId,live.sessionId);
       const isPR=!isWarmup(e)&&e.sets.some((set)=>set.done&&beatsRecord(rec,set.weight,set.reps));
+      const liveEx=exById(e.exerciseId);
       return `<div class="live-ex${ss?' live-ss ss-'+esc(ss):''}${ssPrev?' ss-not-first':''}${ssNext?' ss-not-last':''}">
-      <div class="live-ex-head"><div class="live-ex-name">${ei+1}. ${esc(e.name)} ${isPR?prBadgeHtml():''}${exerciseMetaBadges(e)}</div>
+      <div class="live-ex-head">${liveEx?`<span class="live-thumb">${exerciseIllustration(liveEx)}</span>`:''}<div class="live-ex-name">${ei+1}. ${esc(e.name)} ${isPR?prBadgeHtml():''}${exerciseMetaBadges(e)}</div>
       <button type="button" class="btn secondary small" aria-label="Usuń ćwiczenie" onclick="App.liveRemoveExercise(${ei})">Usuń</button></div>
       ${suggestionHtml(live.clientId,e.exerciseId,live.sessionId)}
       ${e.sets.map((set,si)=>`<div class="live-set ${set.done?'done':''}">
@@ -3219,7 +3303,7 @@ window.App={
   testForm, saveTest, deleteTest, testSelectChanged,
   templateForm, saveTemplate, deleteTemplate, assignForm, assignTemplate,
   sessionForm, saveSession, deleteSession, loadTemplateIntoSession,
-  exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise,
+  exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise, customPhotoChanged, customPhotoRemove,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,

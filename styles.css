@@ -384,3 +384,15 @@ body.has-live-bar #fabWrap{bottom:calc(156px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion: reduce){#fabBtn{transition:none}}
 @media print{#fabWrap,.search-back{display:none!important}}
+
+/* Własne zdjęcie ćwiczenia */
+.photo-field{margin:10px 0}
+.photo-label{display:block;font-weight:600;margin-bottom:6px}
+.photo-box{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.photo-preview{width:92px;height:92px;object-fit:cover;border:1px solid var(--sky2);border-radius:14px;flex:none}
+.photo-btn{cursor:pointer}
+.picker-thumb{width:52px;height:52px;flex:none;border:1px solid var(--sky2);border-radius:10px;overflow:hidden;background:#fff}
+.picker-thumb img,.picker-thumb svg{width:100%;height:100%;display:block}
+.live-thumb{width:56px;height:56px;flex:none;border:1px solid var(--sky2);border-radius:12px;overflow:hidden;background:#fff}
+.live-thumb img,.live-thumb svg{width:100%;height:100%;display:block}
+.live-ex-head .live-ex-name{flex:1;min-width:0}
