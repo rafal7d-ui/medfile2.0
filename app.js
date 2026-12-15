@@ -292,13 +292,25 @@ function viewDashboard(){
     ...db.painEntries.map((p)=>({date:p.date,text:`Ból VAS ${fmt(p.vas,0)}/10: ${clientById(p.clientId)?.name||''}`})),
     ...db.testEntries.map((t)=>({date:t.date,text:`Test: ${clientById(t.clientId)?.name||''} – ${TESTS.find((x)=>x.id===t.testId)?.name||''}`}))
   ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour<5?'Dobry wieczór':hour<12?'Dzień dobry':hour<18?'Cześć':'Dobry wieczór';
+  const dateLabel = now.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'});
+  const todaySessions = db.sessions.filter((x)=>x.date===today());
+  const todayDone = todaySessions.filter((x)=>x.status==='done').length;
+  const heroSub = todaySessions.length
+    ? `Dziś: ${todaySessions.length} ${todaySessions.length===1?'trening':'treningi'} · wykonane ${todayDone}/${todaySessions.length}`
+    : `Brak treningów na dziś · w tym tygodniu ${weekSessions.filter((x)=>x.status==='done').length}/${weekSessions.length} wykonanych`;
   return `
-  <section class="hero"><h1>Cześć, Rafał</h1>
-    <p>Panel MedPro2.0 – podopieczni, pomiary, treningi, testy i ból w jednym miejscu. Ta sama aplikacja na telefonie i PC: układ dopasowuje się do ekranu, a dane synchronizują się przez zaszyfrowany backup. Offline też działa — zmiany wyślą się po powrocie internetu.</p>
+  <section class="hero">
+    <svg class="hero-pulse" viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,58 70,58 92,58 108,26 126,74 140,44 152,58 320,58"/></svg>
+    <div class="hero-date">${dateLabel}</div>
+    <h1>${greeting}, Rafał</h1>
+    <p class="hero-sub">${heroSub}</p>
     <div class="actions">
-      <button class="btn" onclick="App.clientForm()">+ Podopieczny</button>
-      <button class="btn secondary" onclick="App.templateForm()">+ Trening</button>
-      <button class="btn secondary" onclick="App.go('exercises')">Biblioteka ćwiczeń</button>
+      <button class="btn hero-btn-main" onclick="App.clientForm()">+ Podopieczny</button>
+      <button class="btn hero-btn" onclick="App.templateForm()">+ Trening</button>
+      <button class="btn hero-btn" onclick="App.go('exercises')">Biblioteka ćwiczeń</button>
     </div></section>
   <div class="grid2">
     <div class="stat"><div class="num">${db.clients.length}</div><div class="lbl">Podopieczni</div></div>
