@@ -538,8 +538,9 @@ function bodyDiagram(side, selectedIds, interactive, sex){
     ? (female
       ? `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
          <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
-         <path d="M72 96 q13 12 26 3 q13 9 26 -3" fill="none" stroke="#7fb8cf" stroke-width="3"/>
-         <path d="M100 118 v34" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>
+         <path d="M68 92 q14 16 30 6 q2 -2 2 -6 q0 4 2 6 q16 10 30 -6" fill="none" stroke="#7fb8cf" stroke-width="3.4"/>
+         <path d="M70 100 q13 13 28 5 M130 100 q-13 13 -28 5" fill="none" stroke="#a8d4e6" stroke-width="3"/>
+         <path d="M100 122 v30" stroke="#7fb8cf" stroke-width="3" stroke-linecap="round"/>
          <circle cx="100" cy="146" r="2.2" fill="#7fb8cf"/>`
       : `<circle cx="92" cy="26" r="2.4" fill="#33566b"/><circle cx="108" cy="26" r="2.4" fill="#33566b"/>
          <path d="M92 40 q8 5 16 0" fill="none" stroke="#33566b" stroke-width="2.4" stroke-linecap="round"/>
@@ -555,13 +556,16 @@ function bodyDiagram(side, selectedIds, interactive, sex){
     ? `<path d="M74 30 a26 28 0 0 1 52 0 l5 58 q-12 7 -17 -1 l-2 -30 a12 13 0 0 0 -24 0 l-2 30 q-5 8 -17 1 z" fill="#5b3a29"/>`
     : '';
   const hair = female
-    ? `<path d="M79 27 a21 25 0 0 1 42 0 q-10 -9 -21 -9 q-11 0 -21 9 z" fill="#5b3a29"/>`
+    ? (side === 'back'
+      ? `<path d="M77 32 a23 27 0 0 1 46 0 l4 54 q-13 8 -18 -1 l-1 -22 a12 13 0 0 0 -16 0 l-1 22 q-5 9 -18 1 z" fill="#5b3a29"/>
+         <path d="M88 14 q-4 34 0 66 M100 10 v74 M112 14 q4 34 0 66" fill="none" stroke="#7a5138" stroke-width="2.4" stroke-linecap="round"/>`
+      : `<path d="M79 27 a21 25 0 0 1 42 0 q-10 -9 -21 -9 q-11 0 -21 9 z" fill="#5b3a29"/>`)
     : `<path d="M79 28 a21 25 0 0 1 42 0 l0 -8 a21 18 0 0 0 -42 0 z" fill="#5b3a29"/>`;
   const torso = female
     ? `<path d="M64 68 Q100 54 136 68 L124 128 Q122 148 130 162 Q100 174 70 162 Q78 148 76 128 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
-       <path d="M70 160 Q100 174 130 160 L136 198 Q100 210 64 198 Z" fill="#8fcbe4"/>`
-    : `<path d="M60 66 Q100 52 140 66 L132 158 Q100 172 68 158 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
-       <path d="M68 156 Q100 170 132 156 L130 196 Q100 206 70 196 Z" fill="#8fcbe4"/>`;
+       <path d="M70 160 Q100 174 130 160 L142 200 Q100 214 58 200 Z" fill="#8fcbe4"/>`
+    : `<path d="M54 64 Q100 50 146 64 L136 112 Q130 140 128 158 Q100 170 72 158 Q70 140 64 112 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
+       <path d="M72 156 Q100 170 128 156 L126 196 Q100 206 74 196 Z" fill="#8fcbe4"/>`;
   const armW = female ? 21 : 25;
   const legW = female ? 28 : 31;
   return `<svg viewBox="0 0 200 410" role="img" aria-label="Diagram anatomiczny – ${side==='front'?'przód':'tył'}${female?' (kobieta)':' (mężczyzna)'}">
@@ -569,8 +573,8 @@ function bodyDiagram(side, selectedIds, interactive, sex){
     <ellipse cx="100" cy="30" rx="21" ry="26" fill="#f2c49b"/>
     ${hair}
     <rect x="90" y="50" width="20" height="18" rx="7" fill="#e8b088"/>
-    <path d="M${female?64:58} 74 L38 196" stroke="#e8b088" stroke-width="${armW}" stroke-linecap="round"/>
-    <path d="M${female?136:142} 74 L162 196" stroke="#f2c49b" stroke-width="${armW}" stroke-linecap="round"/>
+    <path d="M${female?64:56} 72 L38 196" stroke="#e8b088" stroke-width="${armW}" stroke-linecap="round"/>
+    <path d="M${female?136:144} 72 L162 196" stroke="#f2c49b" stroke-width="${armW}" stroke-linecap="round"/>
     <ellipse cx="35" cy="220" rx="11" ry="17" fill="#e8b088"/><ellipse cx="165" cy="220" rx="11" ry="17" fill="#f2c49b"/>
     ${torso}
     <path d="M82 194 L85 356" stroke="#e8b088" stroke-width="${legW}" stroke-linecap="round"/>
