@@ -810,8 +810,7 @@ function viewClient(){
     <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.phone?' • '+esc(c.phone):''}</div></div></div>
     ${c.medical?`<p><span class="badge warn">Uwagi medyczne</span><br>${esc(c.medical)}</p>`:''}
     ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}
-    <div class="actions"><button class="btn secondary small" onclick="App.clientForm('${c.id}')">Edytuj profil</button>
-    <button class="btn small" onclick="App.printReport('${c.id}')">Raport PDF</button></div></div>
+    <div class="actions"><button class="btn secondary small" onclick="App.clientForm('${c.id}')">Edytuj profil</button></div></div>
   <div class="tabs" role="tablist">${tabs.map(([id,label])=>`<button class="tab ${route.tab===id?'active':''}" onclick="App.go('client','${c.id}','${id}')">${label}</button>`).join('')}</div>
   ${body}`;
 }
@@ -828,8 +827,7 @@ function tabMeasurements(c){
     <tr><td>VAS (ból)</td><td><b>${last.vas===null||last.vas===undefined?'—':fmt(last.vas,0)+'/10'}</b></td><td>${prev?diffHtml(last.vas,prev.vas,'',true):'—'}</td></tr>
     </table></div></div>` : '';
   return `<div class="actions">
-      <button class="btn" onclick="App.measurementForm('${c.id}')">+ Nowy pomiar</button>
-      <button class="btn secondary" onclick="App.printReport('${c.id}')">PDF z postępami</button></div>
+      <button class="btn" onclick="App.measurementForm('${c.id}')">+ Nowy pomiar</button></div>
     ${compare}
     <div class="chart"><label for="measChartSel">Wykres parametru w czasie</label>
       <select id="measChartSel" onchange="App.setMeasChart(this.value)">
@@ -1352,9 +1350,6 @@ function viewTrainings(){
   const upcoming=[...db.sessions].sort(byDate).filter((s)=>s.status!=='done');
   const recent=[...db.sessions].sort(byDate).reverse().slice(0,10);
   return `<h1 class="page">Treningi</h1>
-  <p class="sub">Twórz szablony z wieloma ćwiczeniami, przypisuj je podopiecznym na konkretną datę i rejestruj wykonanie z rzeczywistym ciężarem.</p>
-  <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
-  <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
   ${collapsible('train-templates',`Szablony treningów (${db.templates.length})`,
     `<div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z zakładki Plany.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>`,
     true,{empty:!db.templates.length})}
@@ -2797,10 +2792,6 @@ function builtinPlanCard(plan){
 function viewPlans(){
   const own=db.plans||[];
   return `<h1 class="page">Plany</h1>
-  <p class="sub">Plan łączy treningi w zestaw pod cel – np. plan pod siłę (FBW A + FBW B) albo powrót po urazie barku.
-  Cały plan przypisujesz podopiecznemu przyciskiem „Przypisz plan”, a pojedyncze treningi nadal przypiszesz
-  z zakładki Treningi albo przyciskiem „Przypisz” przy treningu planu.</p>
-  <div class="actions"><button class="btn" onclick="App.planForm()">+ Nowy plan</button></div>
   ${collapsible('plans-own',`Moje plany (${own.length})`,
     own.length?`<div class="list">${own.map(customPlanCard).join('')}</div>`
     :emptyState('🗂️','Nie masz jeszcze własnych planów','Złóż plan z istniejących szablonów treningów albo utwórz nowe treningi w planie.','<button class="btn" onclick="App.planForm()">+ Nowy plan</button>'),
