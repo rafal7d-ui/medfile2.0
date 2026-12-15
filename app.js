@@ -113,7 +113,7 @@ function setAccent(key){ if(!ACCENTS[key]) return; prefs.accent=key; savePrefs()
 function setTextSize(v){ prefs.textSize=v==='large'?'large':'normal'; savePrefs(); applyPrefs(); render(); }
 function setTrainerName(v){ prefs.trainerName=String(v||'').trim(); savePrefs(); }
 function personalizationHtml(){
-  return `<h2 class="sec">Personalizacja</h2>
+  return plainSection('settings-personalization','Personalizacja',`
   <div class="card">
     <label>Kolor akcentu</label>
     <div class="chips">${Object.entries(ACCENTS).map(([k,a])=>
@@ -126,7 +126,7 @@ function personalizationHtml(){
     <label for="trainerName">Imię trenera (powitanie na panelu głównym)</label>
     <input id="trainerName" type="text" value="${esc(prefs.trainerName||'')}" placeholder="np. Rafał" oninput="App.setTrainerName(this.value)">
     <p class="hint">Zmiany działają od razu i zapisują się na tym urządzeniu.</p>
-  </div>`;
+  </div>`,true);
 }
 
 function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[], notes:[], plans:[] }; }
@@ -577,6 +577,58 @@ function emptyState(icon,title,text,btnHtml=''){
   <div class="empty-title">${title}</div><p>${text}</p>${btnHtml?`<div class="actions" style="justify-content:center">${btnHtml}</div>`:''}</div>`;
 }
 
+/* ---------- Sekcje zwijane/rozwijane (chevron) ---------- */
+const COLLAPSED_KEY='medpro2_collapsed_v1';
+let collapsedState=(()=>{ try{ const v=JSON.parse(localStorage.getItem(COLLAPSED_KEY)||'{}');
+  return (v&&typeof v==='object'&&!Array.isArray(v))?v:{}; }catch(e){ return {}; } })();
+function sectionOpen(id, defaultOpen){
+  return Object.prototype.hasOwnProperty.call(collapsedState,id) ? !!collapsedState[id] : !!defaultOpen;
+}
+function slugId(v){
+  return String(v||'').toLowerCase()
+    .replace(/ą/g,'a').replace(/ć/g,'c').replace(/ę/g,'e').replace(/ł/g,'l').replace(/ń/g,'n')
+    .replace(/ó/g,'o').replace(/ś/g,'s').replace(/ź/g,'z').replace(/ż/g,'z')
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'sekcja';
+}
+/* titleHtml/bodyHtml to gotowy HTML (wywołujący esc()-uje dane).
+   opts: {cls, level:2|3, empty, forceOpen, small}
+   empty=true: pusty stan zawsze widoczny, bez chevrona. */
+function plainSection(id, titleHtml, bodyHtml, defaultOpen, opts){
+  opts=opts||{};
+  const level=opts.level===3?3:2;
+  const cls=opts.cls?(' '+opts.cls):'';
+  return `<section class="collapse${cls}"><h${level} class="sec collapse-static">${titleHtml}</h${level}>${bodyHtml}</section>`;
+}
+function collapsible(id, titleHtml, bodyHtml, defaultOpen, opts){
+  opts=opts||{};
+  const level=opts.level===3?3:2;
+  const cls=opts.cls?(' '+opts.cls):'';
+  if(opts.empty){
+    return `<section class="collapse${cls}"><h${level} class="sec collapse-static">${titleHtml}</h${level}>${bodyHtml}</section>`;
+  }
+  const open=opts.forceOpen?true:sectionOpen(id,defaultOpen);
+  const bodyId='collapse-'+slugId(id);
+  return `<section class="collapse${cls}${open?'':' is-closed'}" data-collapsible="${esc(id)}">
+    <h${level} class="sec collapse-head-wrap"><button type="button" class="collapse-head" aria-expanded="${open}" aria-controls="${bodyId}" onclick="App.toggleSection('${esc(id)}')">
+      <span class="collapse-title">${titleHtml}</span>
+      <span class="collapse-chevron" aria-hidden="true">▾</span>
+    </button></h${level}>
+    <div class="collapse-body" id="${bodyId}"${open?'':' hidden'}>${bodyHtml}</div>
+  </section>`;
+}
+function toggleSection(id){
+  const sec=document.querySelector(`[data-collapsible="${CSS.escape(id)}"]`);
+  if(!sec) return;
+  const open=sec.classList.contains('is-closed');
+  sec.classList.toggle('is-closed',!open);
+  const btn=sec.querySelector('.collapse-head');
+  const body=sec.querySelector('.collapse-body');
+  if(btn) btn.setAttribute('aria-expanded',String(open));
+  if(body) body.hidden=!open;
+  collapsedState[id]=open;
+  try{ localStorage.setItem(COLLAPSED_KEY,JSON.stringify(collapsedState)); }catch(e){}
+}
+
 /* ---------- Ekran powitalny (pierwsze uruchomienie) ---------- */
 const WELCOME_KEY='medpro2_welcomed_v1';
 const WELCOME_STEPS=[
@@ -658,12 +710,14 @@ function viewDashboard(){
     <div class="actions"><button class="btn" onclick="App.clientForm()">Dodaj podopiecznego</button>
     <button class="btn secondary" onclick="App.loadSample()">Wczytaj dane przykładowe</button></div></div>`:''}
   ${remindersHtml()}
-  ${todaySessions.length?`<h2 class="sec">Treningi na dziś</h2>
-  <div class="list">${todaySessions.map((x)=>sessionCard(x,true)).join('')}</div>`:''}
-  <h2 class="sec">Podopieczni – szybki dostęp</h2>
-  <div class="list">${db.clients.slice(0,5).map(clientRow).join('') || emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>')}</div>
-  <h2 class="sec">Ostatnia aktywność</h2>
-  <div class="card">${activity.length?activity.map((a)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(a.text)}</span><span class="muted small">${fmtDate(a.date)}</span></div>`).join(''):'<span class="muted">Brak aktywności.</span>'}</div>`;
+  ${todaySessions.length?plainSection('dash-today',`Treningi na dziś (${todaySessions.length})`,
+    `<div class="list">${todaySessions.map((x)=>sessionCard(x,true,'today')).join('')}</div>`,true):''}
+  ${plainSection('dash-clients',`Podopieczni – szybki dostęp (${db.clients.length})`,
+    `<div class="list">${db.clients.slice(0,5).map(clientRow).join('') || emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>')}</div>`,
+    true,{empty:!db.clients.length})}
+  ${plainSection('dash-activity',`Ostatnia aktywność (${activity.length})`,
+    `<div class="card">${activity.length?activity.map((a)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(a.text)}</span><span class="muted small">${fmtDate(a.date)}</span></div>`).join(''):'<span class="muted">Brak aktywności.</span>'}</div>`,
+    false,{empty:!activity.length})}`;
 }
 function clientRow(c){
   const ms = clientMeasurements(c.id); const last = ms[ms.length-1];
@@ -768,8 +822,8 @@ function tabMeasurements(c){
       ${MEAS_FIELDS.map(([k,label,unit])=>`<option value="${k}" ${ui.measChart===k?'selected':''}>${label} (${unit})</option>`).join('')}</select>
       ${lineChart(ms.map((m)=>({x:fmtDate(m.date).slice(0,5),y:m[chartField[0]]})), chartField[2])}</div>
     ${periodSummaryHtml(c)}
-    <h2 class="sec">Historia pomiarów</h2>
-    <div class="list">${[...ms].reverse().map((m,i,arr)=>{
+    ${collapsible('client-meas-'+c.id,`Historia pomiarów (${ms.length})`,
+      `<div class="list">${[...ms].reverse().map((m,i,arr)=>{
       const p = ms[ms.indexOf(m)-1];
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
         <b>${fmtDate(m.date)}</b><span>${fmt(m.weight)} kg ${p?diffHtml(m.weight,p.weight,'kg',true):''}</span></div>
@@ -778,7 +832,8 @@ function tabMeasurements(c){
         ${m.notes?`<p class="muted small">${esc(m.notes)}</p>`:''}
         <div class="actions"><button class="btn secondary small" onclick="App.measurementForm('${c.id}','${m.id}')">Edytuj</button>
         <button class="btn danger small" onclick="App.deleteMeasurement('${m.id}')">Usuń</button></div></div>`;
-    }).join('') || emptyState('📏','Brak pomiarów','Dodaj pierwszy pomiar obwodów i masy – kolejne pokażą postęp na wykresie i w raporcie.',`<button class="btn" onclick="App.measurementForm('${c.id}')">+ Dodaj pomiar</button>`)}</div>`;
+    }).join('') || emptyState('📏','Brak pomiarów','Dodaj pierwszy pomiar obwodów i masy – kolejne pokażą postęp na wykresie i w raporcie.',`<button class="btn" onclick="App.measurementForm('${c.id}')">+ Dodaj pomiar</button>`)}</div>`,
+      false,{empty:!ms.length})}`;
 }
 function periodKey(date, period){
   if (period==='year') return date.slice(0,4);
@@ -851,8 +906,8 @@ function tabPain(c){
   </div>
   <div class="chart"><div class="title">VAS w czasie</div>
     ${lineChart(entries.map((p)=>({x:fmtDate(p.date).slice(0,5),y:p.vas})),'/10','#c0392b')}</div>
-  <h2 class="sec">Historia bólu</h2>
-  <div class="list">${[...entries].reverse().map((p,i)=>{
+  ${collapsible('client-pain-'+c.id,`Historia bólu (${entries.length})`,
+    `<div class="list">${[...entries].reverse().map((p,i)=>{
     const prev = entries[entries.indexOf(p)-1];
     return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
       <b>${fmtDate(p.date)}</b><span>VAS <b>${fmt(p.vas,0)}/10</b> ${prev?diffHtml(p.vas,prev.vas,'',true):''}</span></div>
@@ -861,7 +916,8 @@ function tabPain(c){
       ${p.notes?`<p class="muted small">${esc(p.notes)}</p>`:''}
       <div class="actions"><button class="btn secondary small" onclick="App.painForm('${c.id}','${p.id}')">Edytuj</button>
       <button class="btn danger small" onclick="App.deletePain('${p.id}')">Usuń</button></div></div>`;
-  }).join('') || '<div class="empty">Brak wpisów. Dodaj wpis, zaznaczając strefy na diagramie lub liście.</div>'}</div>`;
+  }).join('') || '<div class="empty">Brak wpisów. Dodaj wpis, zaznaczając strefy na diagramie lub liście.</div>'}</div>`,
+    false,{empty:!entries.length})}`;
 }
 function painForm(cid,id){
   const p = id ? db.painEntries.find((x)=>x.id===id) : {date:today(),zones:[],vas:0,character:'',notes:''};
@@ -926,8 +982,8 @@ function tabTests(c){
     ${usedIds.map((id)=>{const d=TESTS.find((t)=>t.id===id);return `<option value="${id}" ${ui.testChart===id?'selected':''}>${esc(d.name)} (${esc(d.unit)})</option>`;}).join('')}</select>
     ${lineChart(chartEntries.map((e)=>({x:fmtDate(e.date).slice(0,5),y:chartDef.sides&&e.left!==null&&e.right!==null?(e.left+e.right)/2:e.left})),chartDef.unit)}
     ${chartDef.sides?'<p class="hint">Wykres pokazuje średnią L/P; dokładne wartości w tabeli historii.</p>':''}</div>`:''}
-  <h2 class="sec">Historia testów</h2>
-  <div class="list">${[...entries].reverse().map((e)=>{
+  ${collapsible('client-tests-'+c.id,`Historia testów (${entries.length})`,
+    `<div class="list">${[...entries].reverse().map((e)=>{
     const def=TESTS.find((t)=>t.id===e.testId);
     const same=entries.filter((x)=>x.testId===e.testId);
     const prev=same[same.indexOf(e)-1];
@@ -940,9 +996,11 @@ function tabTests(c){
       ${e.notes?`<p class="muted small">${esc(e.notes)}</p>`:''}
       <div class="actions"><button class="btn secondary small" onclick="App.testForm('${c.id}','${e.id}')">Edytuj</button>
       <button class="btn danger small" onclick="App.deleteTest('${e.id}')">Usuń</button></div></div>`;
-  }).join('') || '<div class="empty">Brak wyników testów.</div>'}</div>
-  <h2 class="sec">Katalog testów</h2>
-  <div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span><br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`;
+  }).join('') || '<div class="empty">Brak wyników testów.</div>'}</div>`,
+    false,{empty:!entries.length})}
+  ${collapsible('tests-catalog',`Katalog testów (${TESTS.length})`,
+    `<div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span><br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`,
+    false)}`;
 }
 function testForm(cid,id){
   const e = id ? db.testEntries.find((x)=>x.id===id) : {date:today(),testId:TESTS[0].id,left:null,right:null,rating:'',notes:''};
@@ -984,8 +1042,9 @@ function viewTestsGlobal(){
   return `<h1 class="page">Testy funkcjonalne i ROM</h1>
   <p class="sub">Wybierz podopiecznego, aby dodać lub porównać wyniki testów w czasie.</p>
   <div class="list">${db.clients.map((c)=>`<button class="row-item" onclick="App.go('client','${c.id}','testy')"><span class="avatar">${esc(initials(c.name))}</span><span class="grow"><span class="title">${esc(c.name)}</span><br><span class="muted small">Wyników testów: ${clientTests(c.id).length}</span></span><span>›</span></button>`).join('')||emptyState('👥','Najpierw dodaj podopiecznego','Testy funkcjonalne i ROM zapisujesz w profilu konkretnej osoby.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>')}</div>
-  <h2 class="sec">Katalog testów (${TESTS.length})</h2>
-  <div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span>${t.sides?'<span class="badge">L/P</span>':''}<br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`;
+  ${collapsible('tests-catalog',`Katalog testów (${TESTS.length})`,
+    `<div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span>${t.sides?'<span class="badge">L/P</span>':''}<br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`,
+    false)}`;
 }
 
 /* ---------- Treningi: szablony, przypisania, wykonanie, progresja ---------- */
@@ -1107,19 +1166,23 @@ function collectExerciseRows(containerId){
 function templateCard(t){
   return `<div class="card"><div class="title">${esc(t.name)}</div>
     <p class="muted small">${esc(t.description||'')} • ćwiczeń: ${t.exercises.length}</p>
-    <div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>`).join('')}</div>
+    ${t.exercises.length?collapsible('tpl-ex-'+t.id,`Ćwiczenia (${t.exercises.length})`,
+      `<div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>`).join('')}</div>`,
+      false,{cls:'collapse-small',level:3}):''}
     <div class="actions">
       <button class="btn small" onclick="App.assignForm('${t.id}')">Przypisz podopiecznym</button>
       <button class="btn secondary small" onclick="App.printWorkoutCard('template','${t.id}')">Karta dla podopiecznego</button>
       <button class="btn secondary small" onclick="App.templateForm('${t.id}')">Edytuj</button>
       <button class="btn danger small" onclick="App.deleteTemplate('${t.id}')">Usuń</button></div></div>`;
 }
-function sessionCard(s, showClient){
+function sessionCard(s, showClient, ctx){
   const c=clientById(s.clientId);
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
     <b>${esc(s.name||'Trening')}</b><span class="badge ${s.status==='done'?'good':'warn'}">${s.status==='done'?'Wykonany':'Zaplanowany'}</span></div>
     <p class="muted small">${fmtDate(s.date)}${showClient&&c?' • '+esc(c.name):''} • objętość: ${fmt(sessionVolume(s),0)} kg</p>
-    <div>${(s.exercises||[]).map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>`).join('')}</div>
+    ${(s.exercises||[]).length?collapsible('ses-ex-'+(ctx||'ses')+'-'+s.id,`Ćwiczenia (${s.exercises.length})`,
+      `<div>${s.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>`).join('')}</div>`,
+      false,{cls:'collapse-small',level:3}):''}
     ${s.notes?`<p class="muted small">${esc(s.notes)}</p>`:''}
     <div class="actions">
       ${s.status!=='done'?`<button class="btn small" onclick="App.startLive('${s.id}')">▶ Trening na żywo</button>
@@ -1160,12 +1223,15 @@ function viewTrainings(){
   <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
   <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
   ${progressionHtml(null)}
-  <h2 class="sec">Szablony treningów</h2>
-  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z zakładki Plany.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
-  <h2 class="sec">Zaplanowane</h2>
-  <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||emptyState('📅','Brak zaplanowanych treningów','Przypisz szablon treningu podopiecznemu na konkretną datę, a pojawi się tutaj i na panelu głównym.')}</div>
-  <h2 class="sec">Ostatnie treningi</h2>
-  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo wybierz plan z zakładki Plany.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>`;
+  ${collapsible('train-templates',`Szablony treningów (${db.templates.length})`,
+    `<div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z zakładki Plany.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>`,
+    true,{empty:!db.templates.length})}
+  ${collapsible('train-planned',`Zaplanowane (${upcoming.length})`,
+    `<div class="list">${upcoming.map((s)=>sessionCard(s,true,'planned')).join('')||emptyState('📅','Brak zaplanowanych treningów','Przypisz szablon treningu podopiecznemu na konkretną datę, a pojawi się tutaj i na panelu głównym.')}</div>`,
+    true,{empty:!upcoming.length})}
+  ${collapsible('train-recent',`Ostatnie treningi (${recent.length})`,
+    `<div class="list">${recent.map((s)=>sessionCard(s,true,'recent')).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo wybierz plan z zakładki Plany.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>`,
+    false,{empty:!recent.length})}`;
 }
 function tabClientTrainings(c){
   const sessions=clientSessions(c.id);
@@ -1173,8 +1239,9 @@ function tabClientTrainings(c){
       <button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>
       <button class="btn secondary" onclick="App.go('trainings')">Szablony treningów</button></div>
     ${progressionHtml(c.id)}
-    <h2 class="sec">Historia i plan treningów</h2>
-    <div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false)).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Zarejestruj trening albo przypisz mu szablon z zakładki Treningi.',`<button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>`)}</div>`;
+    ${collapsible('client-trainings-'+c.id,`Historia i plan treningów (${sessions.length})`,
+      `<div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false,'client')).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Zarejestruj trening albo przypisz mu szablon z zakładki Treningi.',`<button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>`)}</div>`,
+      false,{empty:!sessions.length})}`;
 }
 let pendingPlanId=null;
 function templateForm(id, presetExerciseId, planId){
@@ -1293,17 +1360,23 @@ function exerciseListHtml(){
     (!ui.exEquip || e.equipment===ui.exEquip));
   if(!list.length) return emptyState('🔍','Brak ćwiczeń dla wybranych filtrów','Zmień wyszukiwanie albo wyczyść filtry, aby zobaczyć całą bibliotekę.','<button class="btn secondary" onclick="App.clearExFilters()">Wyczyść filtry</button>');
   let html=`<p class="muted small">Znaleziono: ${list.length}</p>`;
+  const filtering=!!(q||ui.exCat||ui.exMuscle||ui.exEquip);
   ['Siłownia','Masa ciała','Kinezyterapia'].forEach((cat)=>{
     const inCat=list.filter((e)=>e.category===cat);
     if(!inCat.length) return;
-    html+=`<h2 class="sec">${cat} (${inCat.length})</h2>`;
     const muscles=[...new Set(inCat.map((e)=>e.muscle))].sort((a,b)=>a.localeCompare(b,'pl'));
-    muscles.forEach((m)=>{
-      html+=`<h3>${esc(m)}</h3><div class="list">${inCat.filter((e)=>e.muscle===m).sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(exerciseCard).join('')}</div>`;
-    });
+    const body=muscles.map((m)=>{
+      const inMuscle=inCat.filter((e)=>e.muscle===m).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
+      return collapsible('ex-'+slugId(cat)+'-'+slugId(m),`${esc(m)} (${inMuscle.length})`,
+        `<div class="list">${inMuscle.map(exerciseCard).join('')}</div>`,
+        false,{level:3,forceOpen:filtering});
+    }).join('');
+    html+=collapsible('ex-cat-'+slugId(cat),`${cat} (${inCat.length})`,body,
+      false,{forceOpen:filtering});
   });
   const other=list.filter((e)=>!['Siłownia','Masa ciała','Kinezyterapia'].includes(e.category));
-  if(other.length) html+=`<h2 class="sec">Inne (${other.length})</h2><div class="list">${other.map(exerciseCard).join('')}</div>`;
+  if(other.length) html+=collapsible('ex-cat-inne',`Inne (${other.length})`,
+    `<div class="list">${other.map(exerciseCard).join('')}</div>`,false,{forceOpen:filtering});
   return html;
 }
 function viewExercises(){
@@ -1617,7 +1690,7 @@ function updateBackupStatusUi(){
 function backupSectionHtml(){
   const cfg = loadBackupCfg();
   const hasPassword = !!backupPassword(cfg);
-  return `<h2 class="sec">Backup i synchronizacja PC ↔ telefon (GitHub)</h2>
+  return plainSection('settings-backup','Backup i synchronizacja PC ↔ telefon (GitHub)',`
   <div class="card">
     <div class="warn-box">
       <strong>Jedna aplikacja na telefon i PC.</strong> Na telefonie zobaczysz układ mobilny z dolną
@@ -1676,7 +1749,7 @@ function backupSectionHtml(){
       <button type="button" class="btn secondary" onclick="App.checkBackupConnection()">Sprawdź połączenie</button>
     </div>
     <div id="backupStatus">${backupStatusHtml(cfg)}</div>
-  </div>`;
+  </div>`,true);
 }
 function collectBackupForm(){
   const cfg = loadBackupCfg();
@@ -2158,27 +2231,27 @@ async function restoreBackup(){
 function viewMore(){
   return `<h1 class="page">Ustawienia i więcej</h1><p class="sub">Personalizacja, testy, dane, backup i informacje o aplikacji.</p>
   ${personalizationHtml()}
-  <h2 class="sec">Instalacja aplikacji</h2>
+  ${plainSection('settings-install','Instalacja aplikacji',`
   <div class="card">
     <p>Zainstaluj MedPro2.0 jako osobną aplikację z własną ikoną na ekranie głównym.
     Działa offline i otwiera się na cały ekran, bez paska przeglądarki.</p>
     <div class="actions"><button class="btn" id="installBtn" onclick="App.installApp()">Zainstaluj MedPro2.0</button></div>
     <p class="muted small" id="installHint">Jeśli przycisk nie zadziała, otwórz tę stronę w Chrome na Androidzie,
     odśwież ją i wybierz z menu ⋮ opcję „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.</p>
-  </div>
-  <div class="list">
+  </div>`,false)}
+  <div class="list" style="margin-top:14px">
     <button class="row-item" onclick="App.showWelcome(0)"><span class="grow"><span class="title">Pokaż wprowadzenie ponownie</span><br><span class="muted small">Krótki przewodnik: podopieczni, treningi, ćwiczenia i bezpieczeństwo danych</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('tests')"><span class="grow"><span class="title">Testy funkcjonalne i ROM</span><br><span class="muted small">Katalog ${TESTS.length} testów, wyniki L/P, porównania w czasie</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
   </div>
   ${backupSectionHtml()}
-  <h2 class="sec">Grafiki ćwiczeń</h2>
+  ${plainSection('settings-art','Grafiki ćwiczeń',`
   <div class="card"><p class="muted small">Część ilustracji ćwiczeń pochodzi z projektu
   <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>
   (© Greg Priday i współtwórcy Everkinetic) i jest używana na licencji
   <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
-  Pozostałe grafiki są oryginalnymi ilustracjami przygotowanymi dla MedPro2.0.</p></div>
-  <h2 class="sec">Dane i backup ręczny</h2>
+  Pozostałe grafiki są oryginalnymi ilustracjami przygotowanymi dla MedPro2.0.</p></div>`,false)}
+  ${plainSection('settings-data','Dane i backup ręczny',`
   <div class="card">
     <p class="muted small">Dane zapisują się lokalnie na urządzeniu (localStorage) i działają offline.
       Eksport JSON to kopia jawna — trzymaj ją w bezpiecznym miejscu. Token i hasło backupu GitHub
@@ -2201,8 +2274,8 @@ function viewMore(){
       <dt>Wpisy bólowe</dt><dd>${db.painEntries.length}</dd>
       <dt>Własne ćwiczenia</dt><dd>${db.customExercises.length}</dd>
     </dl>
-  </div>
-  <h2 class="sec">Telefon i PC – jedna aplikacja</h2>
+  </div>`,false)}
+  ${plainSection('settings-phone-pc','Telefon i PC – jedna aplikacja',`
   <div class="card">
   <p>To ta sama aplikacja na obu urządzeniach: na telefonie układ mobilny z dolną nawigacją,
     na PC układ desktopowy z menu bocznym i szerszymi listami.</p>
@@ -2215,7 +2288,7 @@ function viewMore(){
   <p class="muted small">Synchronizacja działa przez zaszyfrowany plik, nie w czasie rzeczywistym —
     najlepiej nie edytuj tych samych danych równocześnie na PC i telefonie. Przy konflikcie aplikacja
     zapyta, którą wersję zachować. Dane pacjentów poza urządzeniami istnieją wyłącznie jako zaszyfrowany
-    plik w Twoim prywatnym repozytorium GitHub.</p></div>`;
+    plik w Twoim prywatnym repozytorium GitHub.</p></div>`,false)}`;
 }
 function exportData(){
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
@@ -2367,10 +2440,11 @@ function reminders(){
 function remindersHtml(){
   const list=reminders();
   if(!db.clients.length) return '';
-  return `<h2 class="sec sec-alert">📌 Do ogarnięcia dziś${list.length?` (${list.length})`:''}</h2>
-  <div class="list reminders">${list.length?list.map((r)=>`<button class="row-item" onclick="App.go('client','${r.clientId}','${r.tab}')">
+  return plainSection('dash-reminders',`📌 Do ogarnięcia dziś${list.length?` (${list.length})`:''}`,
+    `<div class="list reminders">${list.length?list.map((r)=>`<button class="row-item" onclick="App.go('client','${r.clientId}','${r.tab}')">
     <span class="rem-ico ${r.cls}">${r.icon}</span><span class="grow"><span class="title" style="font-weight:600">${esc(r.text)}</span></span><span aria-hidden="true">›</span></button>`).join('')
-    :'<div class="empty">Wszystko ogarnięte – brak zaległości, pomiarów i wysokiego VAS. ✓</div>'}</div>`;
+    :'<div class="empty">Wszystko ogarnięte – brak zaległości, pomiarów i wysokiego VAS. ✓</div>'}</div>`,
+    true,{cls:'collapse-alert',empty:!list.length});
 }
 
 /* ---------- Notatki głosowe / tekstowe ---------- */
@@ -2385,13 +2459,14 @@ function tabNotes(c){
     :`<p class="muted small">Ta przeglądarka nie obsługuje dyktowania – wpisz notatkę ręcznie. (Dyktowanie działa w Chrome i wymaga internetu.)</p>`}
     <label>Treść notatki<textarea id="noteText" placeholder="np. Ból barku 3/10 przy wyciskaniu, następnym razem landmine zamiast sztangi…"></textarea></label>
     <div class="actions"><button class="btn secondary" onclick="App.saveNote('${c.id}')">Zapisz notatkę</button></div></div>
-  <h2 class="sec">Notatki (${notes.length})</h2>
-  <div class="list">${notes.map((n)=>`<div class="card">
+  ${collapsible('client-notes-'+c.id,`Notatki (${notes.length})`,
+    `<div class="list">${notes.map((n)=>`<div class="card">
     <div style="display:flex;justify-content:space-between;gap:10px"><b>${fmtDate(String(n.date).slice(0,10))}</b>
     <span class="muted small">${esc(String(n.date).slice(11,16))}</span></div>
     <p style="margin:8px 0">${esc(n.text)}</p>
     <div class="actions"><button class="btn danger small" onclick="App.deleteNote('${n.id}')">Usuń notatkę</button></div></div>`).join('')
-    ||'<div class="empty">Brak notatek. Podyktuj pierwszą po treningu.</div>'}</div>`;
+    ||'<div class="empty">Brak notatek. Podyktuj pierwszą po treningu.</div>'}</div>`,
+    false,{empty:!notes.length})}`;
 }
 function toggleDictation(cid){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -2490,7 +2565,9 @@ function customPlanCard(pl){
   return `<div class="card">
     <div class="title">${esc(pl.name)} <span class="badge good">własny plan</span></div>
     ${pl.desc?`<p class="muted small">${esc(pl.desc)}</p>`:''}
-    ${tpls.length?tpls.map(planTrainingRow).join(''):'<p class="muted small">Brak treningów w planie – dodaj nowy albo wybierz istniejące szablony przy edycji planu.</p>'}
+    ${tpls.length?collapsible('plan-trainings-'+pl.id,`Treningi w planie (${tpls.length})`,
+      tpls.map(planTrainingRow).join(''),true,{cls:'collapse-small',level:3})
+      :'<p class="muted small">Brak treningów w planie – dodaj nowy albo wybierz istniejące szablony przy edycji planu.</p>'}
     <div class="actions">
       <button class="btn small" onclick="App.assignPlanForm('own','${pl.id}')">Przypisz plan</button>
       <button class="btn secondary small" onclick="App.templateForm('','', '${pl.id}')">+ Nowy trening w planie</button>
@@ -2502,11 +2579,12 @@ function builtinPlanCard(plan){
   return `<div class="card">
     <div class="title">${esc(plan.name)} <span class="badge">wbudowany</span></div>
     <p class="muted small">${esc(plan.desc)} Treningów: ${plan.trainings.length}.</p>
-    ${plan.trainings.map((t,idx)=>`<div class="plan-training">
+    ${collapsible('plan-trainings-'+plan.id,`Treningi w planie (${plan.trainings.length})`,
+      plan.trainings.map((t,idx)=>`<div class="plan-training">
       <span class="grow"><b>${esc(t.name)}</b><br>
       <span class="muted small">${t.exercises.map((e)=>esc(exById(e.exerciseId)?.name||'Ćwiczenie')).join(' • ')}</span></span>
       <button class="btn small" onclick="App.assignBuiltinTraining('${plan.id}',${idx})">Przypisz</button>
-    </div>`).join('')}
+    </div>`).join(''),false,{cls:'collapse-small',level:3})}
     <div class="actions"><button class="btn small" onclick="App.assignPlanForm('builtin','${plan.id}')">Przypisz plan</button>
     <button class="btn secondary small" onclick="App.usePlan('${plan.id}')">Dodaj treningi planu do szablonów</button></div>
   </div>`;
@@ -2518,11 +2596,12 @@ function viewPlans(){
   Cały plan przypisujesz podopiecznemu przyciskiem „Przypisz plan”, a pojedyncze treningi nadal przypiszesz
   z zakładki Treningi albo przyciskiem „Przypisz” przy treningu planu.</p>
   <div class="actions"><button class="btn" onclick="App.planForm()">+ Nowy plan</button></div>
-  <h2 class="sec">Moje plany</h2>
-  ${own.length?`<div class="list">${own.map(customPlanCard).join('')}</div>`
-    :emptyState('🗂️','Nie masz jeszcze własnych planów','Złóż plan z istniejących szablonów treningów albo utwórz nowe treningi w planie.','<button class="btn" onclick="App.planForm()">+ Nowy plan</button>')}
-  <h2 class="sec">Plany wbudowane</h2>
-  <div class="list">${BUILTIN_PLANS.map(builtinPlanCard).join('')}</div>`;
+  ${collapsible('plans-own',`Moje plany (${own.length})`,
+    own.length?`<div class="list">${own.map(customPlanCard).join('')}</div>`
+    :emptyState('🗂️','Nie masz jeszcze własnych planów','Złóż plan z istniejących szablonów treningów albo utwórz nowe treningi w planie.','<button class="btn" onclick="App.planForm()">+ Nowy plan</button>'),
+    true,{empty:!own.length})}
+  ${collapsible('plans-builtin',`Plany wbudowane (${BUILTIN_PLANS.length})`,
+    `<div class="list">${BUILTIN_PLANS.map(builtinPlanCard).join('')}</div>`,true)}`;
 }
 function planTemplates(kind, planId){
   if(kind==='builtin'){
@@ -2909,7 +2988,7 @@ window.App={
   toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, assignPlanForm, assignPlan, planForm, savePlan, deletePlan,
   printWorkoutCard, printDocument, downloadReportHtml,
   downloadPrintHtml:()=>downloadPrintHtml(currentPrintTitle,'medpro2-dokument-'+today()+'.html'),
-  setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome,
+  setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome, toggleSection,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),

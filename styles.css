@@ -325,3 +325,30 @@ th{color:var(--blue-dark);background:var(--sky)}
 .plan-training .grow{flex:1;min-width:0}
 .plan-training .btn{flex:none}
 @media(max-width:520px){.plan-training{flex-wrap:wrap}.plan-training .grow{flex:1 1 100%}}
+
+/* Sekcje zwijane/rozwijane */
+.collapse{margin:0}
+.collapse-head-wrap{margin:26px 0 12px}
+h2.sec.collapse-head-wrap,h3.sec.collapse-head-wrap{padding-left:0;border-left:0}
+.collapse-head{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;
+  background:none;border:0;border-left:4px solid var(--blue);padding:6px 6px 6px 10px;
+  font:inherit;font-size:1.08rem;font-weight:800;color:var(--blue-dark);text-align:left;cursor:pointer;border-radius:0 10px 10px 0}
+.collapse-head:hover{background:var(--sky)}
+.collapse-head:focus-visible{outline:3px solid var(--sky2);outline-offset:2px}
+h3.sec .collapse-head{font-size:.98rem}
+.collapse-title{flex:1;min-width:0}
+.collapse-chevron{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  border-radius:50%;background:var(--sky);color:var(--blue-dark);font-size:.95rem;line-height:1;
+  transition:transform .22s ease}
+.collapse.is-closed .collapse-chevron{transform:rotate(-90deg)}
+.collapse-body[hidden]{display:none}
+.collapse-alert .collapse-head{border-left-color:var(--warn)}
+.collapse-static{margin:26px 0 12px}
+h3.sec.collapse-static{font-size:.98rem;color:var(--blue-dark);padding-left:10px;border-left:4px solid var(--blue)}
+/* mała wersja wewnątrz kart (lista ćwiczeń/treningów) */
+.collapse-small .collapse-head-wrap{margin:10px 0 8px}
+.collapse-small .collapse-head{font-size:.92rem;min-height:40px;border-left:0;padding:4px 2px}
+.collapse-small .collapse-chevron{width:26px;height:26px;font-size:.85rem}
+.collapse-small .collapse-static{margin:10px 0 8px;font-size:.92rem}
+@media (prefers-reduced-motion: reduce){.collapse-chevron{transition:none}}
+@media print{.collapse-body[hidden]{display:block}.collapse-chevron{display:none}}
