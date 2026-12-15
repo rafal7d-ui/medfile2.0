@@ -525,6 +525,46 @@ function weekRange(offsetWeeks=0){
   const sun = new Date(mon); sun.setDate(mon.getDate()+6);
   return [mon.toISOString().slice(0,10), sun.toISOString().slice(0,10)];
 }
+function emptyState(icon,title,text,btnHtml=''){
+  return `<div class="empty"><div class="empty-ico" aria-hidden="true">${icon}</div>
+  <div class="empty-title">${title}</div><p>${text}</p>${btnHtml?`<div class="actions" style="justify-content:center">${btnHtml}</div>`:''}</div>`;
+}
+
+/* ---------- Ekran powitalny (pierwsze uruchomienie) ---------- */
+const WELCOME_KEY='medpro2_welcomed_v1';
+const WELCOME_STEPS=[
+  {icon:'👥',title:'Podopieczni',text:'Profile osób, z którymi pracujesz: pomiary obwodów i masy, diagram bólu, testy funkcjonalne, notatki i raporty PDF z postępami.'},
+  {icon:'🏋️',title:'Treningi',text:'Składaj szablony treningów z biblioteki ćwiczeń, przypisuj je podopiecznym na konkretną datę i prowadź trening na żywo z odhaczaniem serii i timerem przerwy.'},
+  {icon:'📚',title:'Ćwiczenia',text:'Biblioteka siłowni, masy ciała i kinezyterapii z grafikami, techniką, prewencją urazów i typowymi błędami. Możesz dodawać własne wersje ćwiczeń.'},
+  {icon:'🔒',title:'Dane bezpieczne',text:'Aplikacja działa offline, a dane podopiecznych zapisują się na urządzeniu i synchronizują wyłącznie w formie zaszyfrowanej. Backup ustawisz w zakładce Więcej.'}
+];
+let welcomeStep=0;
+function showWelcome(step=0){
+  welcomeStep=Math.max(0,Math.min(step,WELCOME_STEPS.length-1));
+  const st=WELCOME_STEPS[welcomeStep], last=welcomeStep===WELCOME_STEPS.length-1;
+  let root=document.getElementById('welcomeRoot');
+  if(!root){ root=document.createElement('div'); root.id='welcomeRoot'; document.body.appendChild(root); }
+  root.innerHTML=`<div class="welcome-back"><div class="welcome" role="dialog" aria-modal="true" aria-label="Wprowadzenie do MedPro2.0">
+    <div class="welcome-brand"><img src="icon.svg" alt="" width="54" height="54"><div><b>MedPro2.0</b><span>Twój gabinet trenera medycznego</span></div></div>
+    <div class="welcome-ico" aria-hidden="true">${st.icon}</div>
+    <h2>${st.title}</h2><p>${st.text}</p>
+    <div class="welcome-dots" aria-hidden="true">${WELCOME_STEPS.map((_,i)=>`<i class="${i===welcomeStep?'on':''}"></i>`).join('')}</div>
+    <div class="welcome-actions">
+      ${welcomeStep>0?`<button class="btn secondary" onclick="App.showWelcome(${welcomeStep-1})">Wstecz</button>`:''}
+      <button class="btn" onclick="${last?'App.finishWelcome()':`App.showWelcome(${welcomeStep+1})`}">${last?'Zaczynamy':'Dalej'}</button>
+    </div>
+    ${last?'':'<button class="btn ghost welcome-skip" onclick="App.finishWelcome()">Pomiń wprowadzenie</button>'}
+  </div></div>`;
+}
+function finishWelcome(){
+  try{ localStorage.setItem(WELCOME_KEY,'1'); }catch(e){}
+  const root=document.getElementById('welcomeRoot'); if(root) root.remove();
+}
+function maybeShowWelcome(){
+  let seen=false; try{ seen=!!localStorage.getItem(WELCOME_KEY); }catch(e){}
+  if(!seen) showWelcome(0);
+}
+
 function viewDashboard(){
   const [wStart,wEnd] = weekRange();
   const weekSessions = db.sessions.filter((s)=>s.date>=wStart && s.date<=wEnd);
@@ -574,7 +614,7 @@ function viewDashboard(){
   ${todaySessions.length?`<h2 class="sec">Treningi na dziś</h2>
   <div class="list">${todaySessions.map((x)=>sessionCard(x,true)).join('')}</div>`:''}
   <h2 class="sec">Podopieczni – szybki dostęp</h2>
-  <div class="list">${db.clients.slice(0,5).map(clientRow).join('') || '<div class="empty">Brak podopiecznych.</div>'}</div>
+  <div class="list">${db.clients.slice(0,5).map(clientRow).join('') || emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>')}</div>
   <h2 class="sec">Ostatnia aktywność</h2>
   <div class="card">${activity.length?activity.map((a)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(a.text)}</span><span class="muted small">${fmtDate(a.date)}</span></div>`).join(''):'<span class="muted">Brak aktywności.</span>'}</div>`;
 }
@@ -597,7 +637,10 @@ function viewClients(){
 function clientListHtml(){
   const q = ui.clientQ.toLowerCase();
   const list = db.clients.filter((c)=>c.name.toLowerCase().includes(q));
-  return list.map(clientRow).join('') || '<div class="empty">Nie znaleziono podopiecznych.</div>';
+  if(list.length) return list.map(clientRow).join('');
+  return ui.clientQ
+    ? emptyState('🔍','Nie znaleziono podopiecznych','Sprawdź pisownię albo wyczyść wyszukiwanie.')
+    : emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>');
 }
 function clientForm(id){
   const c = id ? clientById(id) : {name:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
@@ -688,7 +731,7 @@ function tabMeasurements(c){
         ${m.notes?`<p class="muted small">${esc(m.notes)}</p>`:''}
         <div class="actions"><button class="btn secondary small" onclick="App.measurementForm('${c.id}','${m.id}')">Edytuj</button>
         <button class="btn danger small" onclick="App.deleteMeasurement('${m.id}')">Usuń</button></div></div>`;
-    }).join('') || '<div class="empty">Brak pomiarów. Dodaj pierwszy pomiar obwodów i masy.</div>'}</div>`;
+    }).join('') || emptyState('📏','Brak pomiarów','Dodaj pierwszy pomiar obwodów i masy – kolejne pokażą postęp na wykresie i w raporcie.',`<button class="btn" onclick="App.measurementForm('${c.id}')">+ Dodaj pomiar</button>`)}</div>`;
 }
 function periodKey(date, period){
   if (period==='year') return date.slice(0,4);
@@ -893,7 +936,7 @@ function deleteTest(id){
 function viewTestsGlobal(){
   return `<h1 class="page">Testy funkcjonalne i ROM</h1>
   <p class="sub">Wybierz podopiecznego, aby dodać lub porównać wyniki testów w czasie.</p>
-  <div class="list">${db.clients.map((c)=>`<button class="row-item" onclick="App.go('client','${c.id}','testy')"><span class="avatar">${esc(initials(c.name))}</span><span class="grow"><span class="title">${esc(c.name)}</span><br><span class="muted small">Wyników testów: ${clientTests(c.id).length}</span></span><span>›</span></button>`).join('')||'<div class="empty">Najpierw dodaj podopiecznego.</div>'}</div>
+  <div class="list">${db.clients.map((c)=>`<button class="row-item" onclick="App.go('client','${c.id}','testy')"><span class="avatar">${esc(initials(c.name))}</span><span class="grow"><span class="title">${esc(c.name)}</span><br><span class="muted small">Wyników testów: ${clientTests(c.id).length}</span></span><span>›</span></button>`).join('')||emptyState('👥','Najpierw dodaj podopiecznego','Testy funkcjonalne i ROM zapisujesz w profilu konkretnej osoby.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>')}</div>
   <h2 class="sec">Katalog testów (${TESTS.length})</h2>
   <div class="card">${TESTS.map((t)=>`<p style="margin:8px 0"><b>${esc(t.name)}</b> <span class="badge">${esc(t.category)}</span><span class="badge">${esc(t.unit)}</span>${t.sides?'<span class="badge">L/P</span>':''}<br><span class="muted small">${esc(t.desc)}</span></p>`).join('')}</div>`;
 }
@@ -1072,11 +1115,11 @@ function viewTrainings(){
   ${progressionHtml(null)}
   ${builtinPlansHtml()}
   <h2 class="sec">Szablony treningów</h2>
-  <div class="list">${db.templates.map(templateCard).join('')||'<div class="empty">Brak szablonów. Utwórz pierwszy trening z biblioteki ćwiczeń.</div>'}</div>
+  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo zacznij od gotowego planu powyżej.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
   <h2 class="sec">Zaplanowane</h2>
-  <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||'<div class="empty">Brak zaplanowanych treningów.</div>'}</div>
+  <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||emptyState('📅','Brak zaplanowanych treningów','Przypisz szablon treningu podopiecznemu na konkretną datę, a pojawi się tutaj i na panelu głównym.')}</div>
   <h2 class="sec">Ostatnie treningi</h2>
-  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||'<div class="empty">Brak treningów.</div>'}</div>`;
+  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo użyj gotowego planu powyżej.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>`;
 }
 function tabClientTrainings(c){
   const sessions=clientSessions(c.id);
@@ -1085,7 +1128,7 @@ function tabClientTrainings(c){
       <button class="btn secondary" onclick="App.go('trainings')">Szablony treningów</button></div>
     ${progressionHtml(c.id)}
     <h2 class="sec">Historia i plan treningów</h2>
-    <div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false)).join('')||'<div class="empty">Brak treningów tego podopiecznego.</div>'}</div>`;
+    <div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false)).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Zarejestruj trening albo przypisz mu szablon z zakładki Treningi.',`<button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>`)}</div>`;
 }
 function templateForm(id, presetExerciseId){
   const t=id?db.templates.find((x)=>x.id===id):{name:'',description:'',exercises:presetExerciseId?[{exerciseId:presetExerciseId,sets:3,reps:10}]:[{}]};
@@ -1178,7 +1221,7 @@ function exerciseListHtml(){
     (!ui.exCat || e.category===ui.exCat) &&
     (!ui.exMuscle || e.muscle===ui.exMuscle) &&
     (!ui.exEquip || e.equipment===ui.exEquip));
-  if(!list.length) return '<div class="empty">Brak ćwiczeń dla wybranych filtrów.</div>';
+  if(!list.length) return emptyState('🔍','Brak ćwiczeń dla wybranych filtrów','Zmień wyszukiwanie albo wyczyść filtry, aby zobaczyć całą bibliotekę.','<button class="btn secondary" onclick="App.clearExFilters()">Wyczyść filtry</button>');
   let html=`<p class="muted small">Znaleziono: ${list.length}</p>`;
   ['Siłownia','Masa ciała','Kinezyterapia'].forEach((cat)=>{
     const inCat=list.filter((e)=>e.category===cat);
@@ -1990,6 +2033,7 @@ function viewMore(){
     odśwież ją i wybierz z menu ⋮ opcję „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.</p>
   </div>
   <div class="list">
+    <button class="row-item" onclick="App.showWelcome(0)"><span class="grow"><span class="title">Pokaż wprowadzenie ponownie</span><br><span class="muted small">Krótki przewodnik: podopieczni, treningi, ćwiczenia i bezpieczeństwo danych</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('tests')"><span class="grow"><span class="title">Testy funkcjonalne i ROM</span><br><span class="muted small">Katalog ${TESTS.length} testów, wyniki L/P, porównania w czasie</span></span><span>›</span></button>
     <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
   </div>
@@ -2188,8 +2232,8 @@ function reminders(){
 function remindersHtml(){
   const list=reminders();
   if(!db.clients.length) return '';
-  return `<h2 class="sec">Do ogarnięcia dziś${list.length?` (${list.length})`:''}</h2>
-  <div class="list">${list.length?list.map((r)=>`<button class="row-item" onclick="App.go('client','${r.clientId}','${r.tab}')">
+  return `<h2 class="sec sec-alert">📌 Do ogarnięcia dziś${list.length?` (${list.length})`:''}</h2>
+  <div class="list reminders">${list.length?list.map((r)=>`<button class="row-item" onclick="App.go('client','${r.clientId}','${r.tab}')">
     <span class="rem-ico ${r.cls}">${r.icon}</span><span class="grow"><span class="title" style="font-weight:600">${esc(r.text)}</span></span><span aria-hidden="true">›</span></button>`).join('')
     :'<div class="empty">Wszystko ogarnięte – brak zaległości, pomiarów i wysokiego VAS. ✓</div>'}</div>`;
 }
@@ -2578,7 +2622,7 @@ window.App={
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
-  toggleDictation, saveNote, deleteNote, usePlan, printWorkoutCard,
+  toggleDictation, saveNote, deleteNote, usePlan, printWorkoutCard, showWelcome, finishWelcome,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),
@@ -2601,6 +2645,7 @@ function updateNetBadge(){
 window.addEventListener('offline',updateNetBadge);
 updateNetBadge();
 render();
+maybeShowWelcome();
 startSyncWatchers();
 maybeAutoBackupPending();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
