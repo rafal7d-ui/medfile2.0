@@ -1363,7 +1363,6 @@ function viewTrainings(){
   <p class="sub">Twórz szablony z wieloma ćwiczeniami, przypisuj je podopiecznym na konkretną datę i rejestruj wykonanie z rzeczywistym ciężarem.</p>
   <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
   <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
-  ${progressionHtml(null)}
   ${collapsible('train-templates',`Szablony treningów (${db.templates.length})`,
     `<div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z zakładki Plany.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>`,
     true,{empty:!db.templates.length})}
