@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=26">
+<link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
 <header class="topbar">
@@ -19,6 +19,9 @@
   </div>
   <div class="topbar-actions">
     <span class="offline-badge" id="netBadge">Offline-ready</span>
+    <button type="button" id="searchBtn" class="settings-btn" aria-label="Szukaj" title="Szukaj" onclick="App.openGlobalSearch()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.3l4.7 4.7 1.7-1.7-4.7-4.7A7.5 7.5 0 0 0 10.5 3zm0 2.2a5.3 5.3 0 1 1 0 10.6 5.3 5.3 0 0 1 0-10.6z"/></svg>
+    </button>
     <button type="button" id="settingsBtn" class="settings-btn" aria-label="Ustawienia i więcej" title="Ustawienia i więcej" onclick="App.go('more')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
     </button>
@@ -35,12 +38,24 @@
   <button data-nav="exercises" class="nav-btn"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></span>Ćwiczenia</button>
 </nav>
 
+<div id="fabWrap">
+  <div id="fabMenu" hidden role="menu" aria-label="Szybkie akcje">
+    <button type="button" role="menuitem" onclick="App.quickAction('client')">👥 Nowy podopieczny</button>
+    <button type="button" role="menuitem" onclick="App.quickAction('session')">🏋️ Zarejestruj trening</button>
+    <button type="button" role="menuitem" onclick="App.quickAction('template')">📋 Nowy szablon</button>
+    <button type="button" role="menuitem" onclick="App.quickAction('plan')">🗂️ Nowy plan</button>
+    <button type="button" role="menuitem" onclick="App.quickAction('measurement')">📏 Pomiar</button>
+    <button type="button" role="menuitem" onclick="App.quickAction('note')">📝 Notatka</button>
+  </div>
+  <button type="button" id="fabBtn" aria-label="Szybkie akcje" aria-haspopup="menu" aria-expanded="false" onclick="App.toggleFab()">+</button>
+</div>
+
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <section id="printArea" aria-hidden="true"></section>
 
-<script src="exercises.js?v=26"></script>
-<script src="art.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="exercises.js?v=27"></script>
+<script src="art.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

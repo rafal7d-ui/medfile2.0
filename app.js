@@ -1047,9 +1047,116 @@ function viewTestsGlobal(){
     false)}`;
 }
 
+
+/* === PR-LOGIC-START === */
+/* ---------- Rekordy (PR), typy serii, superserie ---------- */
+const SET_TYPES={robocza:'Robocza',rozgrzewkowa:'Rozgrzewkowa',drop:'Drop set',upadek:'Do upadku'};
+const setTypeLabel=(t)=>SET_TYPES[t]||SET_TYPES.robocza;
+const isWarmup=(e)=>!!e&&e.setType==='rozgrzewkowa';
+const epley1rm=(weight,reps)=>{ const w=Number(weight)||0,r=Number(reps)||0;
+  return (w>0&&r>0)?w*(1+r/30):0; };
+function normText(t){
+  return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+}
+/* Rekordy podopiecznego w ćwiczeniu z wykonanych sesji (bez rozgrzewkowych).
+   excludeSessionId: pomiń sesję edytowaną; beforeSession: tylko sesje wcześniejsze. */
+function exerciseRecords(clientId,exerciseId,excludeSessionId,beforeSession){
+  const rec={bestWeight:0,bestWeightReps:0,bestReps:0,best1rm:0,count:0,lastDate:''};
+  if(!clientId||!exerciseId) return rec;
+  clientSessions(clientId).forEach((sess)=>{
+    if(sess.status!=='done'||sess.id===excludeSessionId) return;
+    if(beforeSession && byDate(sess,beforeSession)>=0) return;
+    (sess.exercises||[]).forEach((e)=>{
+      if(e.exerciseId!==exerciseId||isWarmup(e)) return;
+      const w=Number(e.weight)||0,r=Number(e.reps)||0;
+      if(w<=0&&r<=0) return;
+      rec.count++;
+      if(sess.date>rec.lastDate) rec.lastDate=sess.date;
+      if(w>rec.bestWeight||(w===rec.bestWeight&&r>rec.bestWeightReps)){ rec.bestWeight=w; rec.bestWeightReps=r; }
+      if(r>rec.bestReps) rec.bestReps=r;
+      const rm=epley1rm(w,r); if(rm>rec.best1rm) rec.best1rm=rm;
+    });
+  });
+  return rec;
+}
+/* Czy wynik bije rekord? Wymaga wcześniejszego rekordu (pierwsze wykonanie to nie „nowy PR”). */
+function beatsRecord(rec,weight,reps){
+  const w=Number(weight)||0,r=Number(reps)||0;
+  if(!rec||!rec.count||(w<=0&&r<=0)) return false;
+  if(w>rec.bestWeight) return true;
+  if(w===rec.bestWeight&&w>0&&r>rec.bestWeightReps) return true;
+  if(epley1rm(w,r)>rec.best1rm&&rec.best1rm>0) return true;
+  return false;
+}
+/* candidates: [{exerciseId,name,weight,reps,setType}] -> lista nowych PR-ów (1 na ćwiczenie, najlepszy wynik). */
+function detectNewPRs(clientId,candidates,excludeSessionId){
+  const byEx={};
+  (candidates||[]).forEach((c)=>{
+    if(!c||!c.exerciseId||isWarmup(c)) return;
+    const cur=byEx[c.exerciseId];
+    const score=epley1rm(c.weight,c.reps)*1000+(Number(c.weight)||0);
+    if(!cur||score>cur._score) byEx[c.exerciseId]={...c,_score:score};
+  });
+  const out=[];
+  Object.values(byEx).forEach((c)=>{
+    const rec=exerciseRecords(clientId,c.exerciseId,excludeSessionId);
+    if(beatsRecord(rec,c.weight,c.reps)){
+      out.push({exerciseId:c.exerciseId,name:c.name||(exById(c.exerciseId)?.name)||'Ćwiczenie',
+        weight:Number(c.weight)||0,reps:Number(c.reps)||0,oneRm:epley1rm(c.weight,c.reps),
+        prevWeight:rec.bestWeight,prev1rm:rec.best1rm});
+    }
+  });
+  return out;
+}
+/* Indeksy ćwiczeń sesji, które w chwili jej wykonania były rekordem. */
+function sessionPRIndexes(sess){
+  const out=new Set();
+  if(!sess||sess.status!=='done') return out;
+  (sess.exercises||[]).forEach((e,i)=>{
+    if(isWarmup(e)) return;
+    const rec=exerciseRecords(sess.clientId,e.exerciseId,sess.id,sess);
+    if(beatsRecord(rec,e.weight,e.reps)) out.add(i);
+  });
+  return out;
+}
+function prBadgeHtml(){ return '<span class="badge pr-badge" title="Rekord życiowy (PR)">🏆 PR</span>'; }
+function exerciseMetaBadges(e){
+  let h='';
+  if(e&&e.superset) h+=`<span class="badge superset-badge ss-${esc(e.superset)}">Superseria ${esc(e.superset)}</span>`;
+  if(e&&e.setType&&e.setType!=='robocza') h+=`<span class="badge settype-badge">${esc(setTypeLabel(e.setType))}</span>`;
+  return h;
+}
+function recordsHtml(clientId,exerciseId){
+  const rec=exerciseRecords(clientId,exerciseId);
+  if(!rec.count) return '<p class="muted small">Brak wykonanych treningów z tym ćwiczeniem – rekord pojawi się po pierwszym treningu.</p>';
+  return `<div class="grid3" style="margin:10px 0">
+    <div class="stat"><div class="num">${rec.bestWeight?fmt(rec.bestWeight)+' kg':'—'}</div><div class="lbl">Rekord ciężaru${rec.bestWeightReps?' × '+rec.bestWeightReps+' powt.':''}</div></div>
+    <div class="stat"><div class="num">${rec.bestReps||'—'}</div><div class="lbl">Najwięcej powtórzeń</div></div>
+    <div class="stat"><div class="num">${rec.best1rm?fmt(rec.best1rm)+' kg':'—'}</div><div class="lbl">Szacunkowe 1RM (Epley)</div></div>
+  </div><p class="muted small">Wykonań w historii: ${rec.count}${rec.lastDate?' • ostatnie: '+fmtDate(rec.lastDate):''} (bez serii rozgrzewkowych)</p>`;
+}
+/* Wyszukiwarka globalna: podopieczni, ćwiczenia, szablony, plany (bez polskich znaków). */
+function globalSearchResults(q){
+  const nq=normText(String(q||'').trim());
+  const empty={clients:[],exercises:[],templates:[],plans:[]};
+  if(!nq) return empty;
+  const hit=(t)=>normText(t).includes(nq);
+  const limit=8;
+  return {
+    clients:db.clients.filter((c)=>hit(c.name+' '+(c.goal||''))).slice(0,limit),
+    exercises:allExercises().filter((e)=>hit(e.name+' '+e.muscle+' '+e.equipment+' '+e.category)).slice(0,limit),
+    templates:(db.templates||[]).filter((t)=>hit(t.name+' '+(t.description||''))).slice(0,limit),
+    plans:[...(db.plans||[]).map((pl)=>({id:pl.id,name:pl.name,desc:pl.desc||'',kind:'own'})),
+           ...BUILTIN_PLANS.map((pl)=>({id:pl.id,name:pl.name,desc:pl.desc||'',kind:'builtin'}))]
+      .filter((pl)=>hit(pl.name+' '+pl.desc)).slice(0,limit)
+  };
+}
+/* === PR-LOGIC-END === */
+
 /* ---------- Treningi: szablony, przypisania, wykonanie, progresja ---------- */
 function sessionVolume(s){
-  return (s.exercises||[]).reduce((sum,e)=>sum+(Number(e.sets)||0)*(Number(e.reps)||0)*(Number(e.weight)||0),0);
+  return (s.exercises||[]).filter((e)=>!isWarmup(e))
+    .reduce((sum,e)=>sum+(Number(e.sets)||0)*(Number(e.reps)||0)*(Number(e.weight)||0),0);
 }
 function exerciseOptions(selectedId){
   const cats=['Siłownia','Masa ciała','Kinezyterapia'];
@@ -1147,7 +1254,15 @@ function exerciseRowHtml(e={}){
       <label>RIR / RPE<input class="ex-rir" type="text" placeholder="np. RIR 2" value="${esc(e.rir||'')}"></label>
       <label>Przerwa (s)<input class="ex-rest" type="number" min="0" step="15" value="${e.rest??90}"></label>
       <label>Tempo<input class="ex-tempo" type="text" placeholder="np. 3-1-1" value="${esc(e.tempo||'')}"></label>
+      <label>Superseria<select class="ex-superset">
+        <option value="" ${!e.superset?'selected':''}>— brak —</option>
+        ${['A','B','C','D','E','F'].map((L)=>`<option value="${L}" ${e.superset===L?'selected':''}>Superseria ${L}</option>`).join('')}
+      </select></label>
+      <label>Typ serii<select class="ex-settype">
+        ${Object.entries(SET_TYPES).map(([v,label])=>`<option value="${v}" ${(e.setType||'robocza')===v?'selected':''}>${label}</option>`).join('')}
+      </select></label>
     </div>
+    <p class="hint">Ćwiczenia z tą samą literą superserii wykonuje się jedno po drugim, bez przerwy. Serie rozgrzewkowe nie liczą się do objętości ani rekordów.</p>
     <label>Uwagi techniczne / prewencja<input class="ex-notes" type="text" value="${esc(e.notes||'')}" placeholder="np. kolana na zewnątrz, bez bólu barku"></label>
     ${exerciseRowClientId&&e.exerciseId?suggestionHtml(exerciseRowClientId,e.exerciseId,''):''}
     <button type="button" class="btn danger small" onclick="this.closest('.exercise-row').remove()">Usuń ćwiczenie z treningu</button>
@@ -1160,6 +1275,8 @@ function collectExerciseRows(containerId){
       sets:num(row.querySelector('.ex-sets').value)??0,reps:num(row.querySelector('.ex-reps').value)??0,
       weight:num(row.querySelector('.ex-weight').value)??0,rir:row.querySelector('.ex-rir').value.trim(),
       rest:num(row.querySelector('.ex-rest').value)??0,tempo:row.querySelector('.ex-tempo').value.trim(),
+      superset:row.querySelector('.ex-superset')?.value||'',
+      setType:row.querySelector('.ex-settype')?.value||'robocza',
       notes:row.querySelector('.ex-notes').value.trim()};
   });
 }
@@ -1167,7 +1284,7 @@ function templateCard(t){
   return `<div class="card"><div class="title">${esc(t.name)}</div>
     <p class="muted small">${esc(t.description||'')} • ćwiczeń: ${t.exercises.length}</p>
     ${t.exercises.length?collapsible('tpl-ex-'+t.id,`Ćwiczenia (${t.exercises.length})`,
-      `<div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>`).join('')}</div>`,
+      `<div>${t.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}</span>${exerciseMetaBadges(e)}`).join('')}</div>`,
       false,{cls:'collapse-small',level:3}):''}
     <div class="actions">
       <button class="btn small" onclick="App.assignForm('${t.id}')">Przypisz podopiecznym</button>
@@ -1177,11 +1294,12 @@ function templateCard(t){
 }
 function sessionCard(s, showClient, ctx){
   const c=clientById(s.clientId);
+  const prIdx=sessionPRIndexes(s);
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px">
     <b>${esc(s.name||'Trening')}</b><span class="badge ${s.status==='done'?'good':'warn'}">${s.status==='done'?'Wykonany':'Zaplanowany'}</span></div>
     <p class="muted small">${fmtDate(s.date)}${showClient&&c?' • '+esc(c.name):''} • objętość: ${fmt(sessionVolume(s),0)} kg</p>
     ${(s.exercises||[]).length?collapsible('ses-ex-'+(ctx||'ses')+'-'+s.id,`Ćwiczenia (${s.exercises.length})`,
-      `<div>${s.exercises.map((e)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>`).join('')}</div>`,
+      `<div>${s.exercises.map((e,i)=>`<span class="badge">${esc(e.name)} ${e.sets}×${e.reps}${e.weight?' @ '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}</span>${prIdx.has(i)?prBadgeHtml():''}${exerciseMetaBadges(e)}`).join('')}</div>`,
       false,{cls:'collapse-small',level:3}):''}
     ${s.notes?`<p class="muted small">${esc(s.notes)}</p>`:''}
     <div class="actions">
@@ -1198,7 +1316,7 @@ function progressionHtml(clientId){
   if(!ui.progExercise || !used.some(([id])=>id===ui.progExercise)) ui.progExercise=used[0][0];
   const points=[]; let maxWeight=0,maxVolume=0,best1rm=0;
   sessions.forEach((s)=>{
-    const exs=(s.exercises||[]).filter((e)=>e.exerciseId===ui.progExercise);
+    const exs=(s.exercises||[]).filter((e)=>e.exerciseId===ui.progExercise&&!isWarmup(e));
     if(!exs.length) return;
     const mw=Math.max(...exs.map((e)=>Number(e.weight)||0));
     const vol=exs.reduce((a,e)=>a+(e.sets||0)*(e.reps||0)*(e.weight||0),0);
@@ -1334,9 +1452,15 @@ function saveSession(ev,id){
   ev.preventDefault(); const f=new FormData(ev.target);
   const data={clientId:f.get('clientId'),date:f.get('date'),status:f.get('status'),name:f.get('name').trim()||'Trening',
     exercises:collectExerciseRows('sesExercises'),notes:f.get('notes').trim()};
+  const old=id?db.sessions.find((x)=>x.id===id):null;
+  const oldPRs=old?new Set([...sessionPRIndexes(old)].map((i)=>old.exercises[i]?.exerciseId)):new Set();
+  const prs=data.status==='done'
+    ? detectNewPRs(data.clientId,data.exercises,id||null).filter((pr)=>!oldPRs.has(pr.exerciseId)) : [];
   if(id) Object.assign(db.sessions.find((x)=>x.id===id),data);
   else db.sessions.push({id:uid(),templateId:null,...data});
-  saveDb(); closeModal(); render(); toast('Zapisano trening'); return false;
+  saveDb(); closeModal(); render();
+  toast(prs.length?`Zapisano trening 🏆 Nowy rekord: ${prs.map((pr)=>pr.name).join(', ')}`:'Zapisano trening');
+  return false;
 }
 function deleteSession(id){
   if(!confirm('Usunąć ten trening?')) return;
@@ -1401,8 +1525,9 @@ function viewExercises(){
   </div>
   <div id="exerciseList">${exerciseListHtml()}</div>`;
 }
-function exerciseDetail(id){
+function exerciseDetail(id, clientId){
   const e=exById(id); if(!e) return;
+  const recClientId=clientId!==undefined?clientId:(route.view==='client'?route.clientId:'');
   openModal(`<h2>${esc(e.name)}</h2>
     <div class="ex-hero">${exerciseIllustration(e)}</div>
     <div><span class="badge">${esc(e.category)}</span><span class="badge">Grupa: ${esc(e.muscle)}</span>
@@ -1411,6 +1536,12 @@ function exerciseDetail(id){
     <h3>Prewencja urazów</h3><p>${esc(e.prevention)}</p>
     <h3>Typowe błędy</h3><p>${esc(e.mistakes)}</p>
     ${e.annotation?`<h3>Moje adnotacje</h3><p>${esc(e.annotation)}</p>`:''}
+    <h3>🏆 Rekordy podopiecznego</h3>
+    <label>Podopieczny<select onchange="App.exerciseDetail('${e.id}',this.value)">
+      <option value="">— wybierz podopiecznego —</option>
+      ${db.clients.map((c)=>`<option value="${c.id}" ${recClientId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}
+    </select></label>
+    ${recClientId?recordsHtml(recClientId,e.id):'<p class="muted small">Wybierz podopiecznego, aby zobaczyć jego rekordy w tym ćwiczeniu.</p>'}
     <div class="actions">
       <a class="btn secondary" href="${esc(e.video)}" target="_blank" rel="noopener">Wideo (YouTube, online)</a>
       <button class="btn" onclick="App.templateForm('', '${e.id}')">Dodaj do nowego treningu</button>
@@ -2703,8 +2834,9 @@ function workoutCardHtml(title, exercises, clientName){
       return `<div class="wc-ex">
         <div class="wc-thumb">${ex?exerciseIllustration(ex):''}</div>
         <div class="wc-main">
-          <div class="wc-name">${i+1}. ${esc(e.name||(ex?ex.name:'Ćwiczenie'))}</div>
+          <div class="wc-name">${i+1}. ${esc(e.name||(ex?ex.name:'Ćwiczenie'))}${e.superset?' <span class="badge superset-badge">Superseria '+esc(e.superset)+'</span>':''}${e.setType&&e.setType!=='robocza'?' <span class="badge settype-badge">'+esc(setTypeLabel(e.setType))+'</span>':''}</div>
           <div class="wc-dose">${e.sets||0} serie × ${e.reps||0} powt.${e.weight?' • '+fmt(e.weight)+' kg':''}${e.rir?' • '+esc(e.rir):''}${e.rest?' • przerwa '+e.rest+' s':''}${e.tempo?' • tempo '+esc(e.tempo):''}</div>
+          ${e.superset?`<p class="wc-tech"><b>Superseria ${esc(e.superset)}:</b> wykonaj ćwiczenia z tą literą jedno po drugim, bez przerwy między nimi.</p>`:''}
           ${ex&&ex.technique?`<p class="wc-tech"><b>Technika:</b> ${esc(ex.technique)}</p>`:''}
           ${e.notes?`<p class="wc-tech"><b>Uwaga trenera:</b> ${esc(e.notes)}</p>`:''}
           <p class="wc-notes">Notatki: …………………………………………………………………………</p>
@@ -2739,6 +2871,7 @@ function startLive(sessionId){
   if(!live || live.sessionId!==sessionId){
     live={sessionId:s.id,clientId:s.clientId,name:s.name||'Trening',startedAt:Date.now(),restEndsAt:null,restTotal:0,
       exercises:(s.exercises||[]).map((e)=>({exerciseId:e.exerciseId,name:e.name,rest:Number(e.rest)||90,
+        superset:e.superset||'',setType:e.setType||'robocza',
         sets:Array.from({length:Math.max(1,Number(e.sets)||1)},()=>({weight:e.weight??'',reps:e.reps??'',done:false}))}))};
     saveLive();
   }
@@ -2752,6 +2885,7 @@ function liveRoot(){
 function renderLive(){
   if(!live) return;
   const bar=document.getElementById('liveBar'); if(bar) bar.remove();
+  document.body.classList.remove('has-live-bar');
   clearInterval(liveBarClock); liveBarClock=null;
   const c=clientById(live.clientId);
   const totalSets=live.exercises.reduce((a,e)=>a+e.sets.length,0);
@@ -2765,8 +2899,14 @@ function renderLive(){
     <div class="progress" style="margin:10px 0"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
     <div id="liveTimer"></div>
     <div class="live-list">
-    ${live.exercises.map((e,ei)=>`<div class="live-ex">
-      <div class="live-ex-head"><div class="live-ex-name">${ei+1}. ${esc(e.name)}</div>
+    ${live.exercises.map((e,ei)=>{
+      const ss=e.superset||'';
+      const ssPrev=ss&&ei>0&&live.exercises[ei-1].superset===ss;
+      const ssNext=ss&&ei<live.exercises.length-1&&live.exercises[ei+1].superset===ss;
+      const rec=exerciseRecords(live.clientId,e.exerciseId,live.sessionId);
+      const isPR=!isWarmup(e)&&e.sets.some((set)=>set.done&&beatsRecord(rec,set.weight,set.reps));
+      return `<div class="live-ex${ss?' live-ss ss-'+esc(ss):''}${ssPrev?' ss-not-first':''}${ssNext?' ss-not-last':''}">
+      <div class="live-ex-head"><div class="live-ex-name">${ei+1}. ${esc(e.name)} ${isPR?prBadgeHtml():''}${exerciseMetaBadges(e)}</div>
       <button type="button" class="btn secondary small" aria-label="Usuń ćwiczenie" onclick="App.liveRemoveExercise(${ei})">Usuń</button></div>
       ${suggestionHtml(live.clientId,e.exerciseId,live.sessionId)}
       ${e.sets.map((set,si)=>`<div class="live-set ${set.done?'done':''}">
@@ -2781,7 +2921,7 @@ function renderLive(){
         <button type="button" class="btn secondary small" onclick="App.liveAddSet(${ei})">+ seria</button>
         ${e.sets.length>1?`<button type="button" class="btn secondary small" onclick="App.liveRemoveSet(${ei})">− seria</button>`:''}
       </div>
-    </div>`).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
+    </div>`;}).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
     <button type="button" class="btn secondary" style="width:100%;margin-top:6px" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
     </div>
     <div class="live-actions">
@@ -2795,7 +2935,9 @@ let liveBarClock=null;
 function renderLiveBar(){
   let bar=document.getElementById('liveBar');
   const liveOpen=!!document.querySelector('.live-back');
-  if(!live||liveOpen){ if(bar) bar.remove(); clearInterval(liveBarClock); liveBarClock=null; return; }
+  if(!live||liveOpen){ if(bar) bar.remove(); document.body.classList.remove('has-live-bar');
+    clearInterval(liveBarClock); liveBarClock=null; return; }
+  document.body.classList.add('has-live-bar');
   if(!bar){ bar=document.createElement('button'); bar.id='liveBar'; bar.type='button';
     bar.onclick=()=>renderLive(); document.body.appendChild(bar); }
   const total=live.exercises.reduce((a,e)=>a+e.sets.length,0);
@@ -2834,7 +2976,7 @@ function liveAddExercise(id){
   if(!live) return;
   const ex=exById(id); if(!ex) return;
   const lastPerf=lastExercisePerformance(live.clientId,id,live.sessionId); const last=lastPerf?lastPerf.exercise:null;
-  live.exercises.push({exerciseId:id,name:ex.name,rest:90,
+  live.exercises.push({exerciseId:id,name:ex.name,rest:90,superset:'',setType:'robocza',
     sets:Array.from({length:3},()=>({weight:last?last.weight??'':'',reps:last?last.reps??'':'',done:false}))});
   saveLive(); renderLive(); toast('Dodano: '+ex.name);
 }
@@ -2933,6 +3075,13 @@ function finishLive(){
   const s=db.sessions.find((x)=>x.id===live.sessionId);
   const doneCount=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
   if(doneCount===0 && !confirm('Nie odhaczono żadnej serii. Zakończyć mimo to?')) return;
+  const volume=live.exercises.filter((e)=>!isWarmup(e)).reduce((a,e)=>
+    a+e.sets.filter((x)=>x.done).reduce((b,set)=>b+(Number(set.weight)||0)*(Number(set.reps)||0),0),0);
+  const prCandidates=live.exercises.flatMap((e)=>e.sets.filter((x)=>x.done)
+    .map((set)=>({exerciseId:e.exerciseId,name:e.name,weight:set.weight,reps:set.reps,setType:e.setType})));
+  const prs=detectNewPRs(live.clientId,prCandidates,live.sessionId);
+  const clientName=clientById(live.clientId)?.name||'';
+  const workoutName=live.name;
   if(s){
     s.status='done'; s.date=today();
     s.exercises=live.exercises.map((e,i)=>{
@@ -2942,6 +3091,7 @@ function finishLive(){
       const weights=use.map((x)=>Number(x.weight)||0);
       const repsList=use.map((x)=>Number(x.reps)||0);
       return {...orig,exerciseId:e.exerciseId,name:e.name,
+        superset:e.superset||'',setType:e.setType||'robocza',
         sets:doneSets.length||e.sets.length,
         reps:repsList.length?Math.round(repsList.reduce((a,b)=>a+b,0)/repsList.length):0,
         weight:weights.length?Math.max(...weights):0};
@@ -2953,9 +3103,97 @@ function finishLive(){
   clearInterval(liveTimer); liveTimer=null;
   clearInterval(liveClock); liveClock=null;
   const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
-  render(); renderLiveBar(); toast('Trening zakończony i zapisany ✓ Czas: '+dur);
+  render(); renderLiveBar();
+  openModal(`<h2>✅ Trening zakończony</h2>
+    <p class="muted small">${esc(workoutName)}${clientName?' • '+esc(clientName):''}</p>
+    <div class="grid3" style="margin:12px 0">
+      <div class="stat"><div class="num">${dur}</div><div class="lbl">Czas treningu</div></div>
+      <div class="stat"><div class="num">${fmt(volume,0)} kg</div><div class="lbl">Objętość (bez rozgrzewkowych)</div></div>
+      <div class="stat"><div class="num">${doneCount}</div><div class="lbl">Wykonane serie</div></div>
+    </div>
+    ${prs.length?`<h3>🏆 Nowe rekordy (${prs.length})</h3>
+      ${prs.map((pr)=>`<p style="margin:8px 0">${prBadgeHtml()} <b>${esc(pr.name)}</b> – ${pr.weight?fmt(pr.weight)+' kg × ':''}${pr.reps} powt.${pr.oneRm?' • 1RM ok. '+fmt(pr.oneRm)+' kg':''}</p>`).join('')}`
+      :'<p class="muted">Bez nowych rekordów – solidna robota, progresja przyjdzie z kolejnymi treningami.</p>'}
+    <div class="actions"><button class="btn" onclick="App.closeModal()">Zamknij</button></div>`);
 }
 loadLive();
+
+
+/* ---------- Szybkie akcje (FAB) + wyszukiwarka globalna ---------- */
+function toggleFab(force){
+  const menu=document.getElementById('fabMenu'), btn=document.getElementById('fabBtn');
+  if(!menu||!btn) return;
+  const open=force!==undefined?force:menu.hidden;
+  menu.hidden=!open;
+  btn.setAttribute('aria-expanded',String(open));
+  btn.classList.toggle('open',open);
+}
+function quickAction(kind){
+  toggleFab(false);
+  if(kind==='client') return clientForm();
+  if(kind==='session') return sessionForm('');
+  if(kind==='template') return templateForm();
+  if(kind==='plan') return planForm();
+  if(kind==='measurement'||kind==='note'){
+    if(!db.clients.length){ toast('Najpierw dodaj podopiecznego'); return clientForm(); }
+    if(db.clients.length===1) return quickPick(kind,db.clients[0].id);
+    openModal(`<h2>${kind==='measurement'?'Nowy pomiar':'Nowa notatka'} – wybierz podopiecznego</h2>
+      <div class="list">${db.clients.map((c)=>`<button class="row-item" onclick="App.quickPick('${kind}','${c.id}')">
+        <span class="avatar">${esc(initials(c.name))}</span>
+        <span class="grow"><span class="title">${esc(c.name)}</span></span><span>›</span></button>`).join('')}</div>`);
+  }
+}
+function quickPick(kind,cid){
+  closeModal();
+  if(kind==='measurement'){ go('client',cid,'pomiary'); measurementForm(cid); }
+  else go('client',cid,'notatki');
+}
+function openGlobalSearch(){
+  toggleFab(false);
+  let root=document.getElementById('searchRoot');
+  if(!root){ root=document.createElement('div'); root.id='searchRoot'; document.body.appendChild(root); }
+  root.innerHTML=`<div class="picker-back search-back" onclick="if(event.target===this)App.closeGlobalSearch()">
+    <div class="picker" role="dialog" aria-modal="true" aria-label="Wyszukiwarka">
+      <div class="picker-head"><div class="picker-title">🔍 Szukaj</div>
+      <button type="button" class="picker-close" aria-label="Zamknij" onclick="App.closeGlobalSearch()">×</button></div>
+      <input id="globalSearchInput" class="picker-search" type="search" autocomplete="off"
+        placeholder="Podopieczny, ćwiczenie, szablon, plan…" oninput="App.globalSearchInput(this.value)">
+      <div class="picker-list" id="globalSearchResults"></div>
+    </div></div>`;
+  renderGlobalSearchResults('');
+  setTimeout(()=>{ const i=document.getElementById('globalSearchInput'); if(i) i.focus(); },60);
+}
+function closeGlobalSearch(){
+  const root=document.getElementById('searchRoot'); if(root) root.innerHTML='';
+}
+function globalSearchInput(v){ renderGlobalSearchResults(v); }
+function renderGlobalSearchResults(q){
+  const box=document.getElementById('globalSearchResults'); if(!box) return;
+  if(!String(q||'').trim()){
+    box.innerHTML=`<div class="empty"><div class="empty-ico" aria-hidden="true">🔍</div>
+      <div class="empty-title">Czego szukasz?</div>
+      <p>Wpisz nazwisko podopiecznego, nazwę ćwiczenia, szablonu albo planu. Działa też bez polskich znaków.</p></div>`;
+    return;
+  }
+  const r=globalSearchResults(q);
+  const item=(kind,id,name,meta)=>`<button type="button" class="picker-item" onclick="App.searchGo('${kind}','${esc(id)}')">
+    <span class="picker-item-main"><span class="picker-item-name">${esc(name)}</span>
+    <span class="picker-item-meta">${esc(meta)}</span></span><span>›</span></button>`;
+  const group=(title,items)=>items.length?`<div class="picker-group">${title} <span class="muted">(${items.length})</span></div>${items.join('')}`:'';
+  const html=
+    group('Podopieczni',r.clients.map((c)=>item('client',c.id,c.name,c.goal||'Profil podopiecznego')))+
+    group('Ćwiczenia',r.exercises.map((e)=>item('exercise',e.id,e.name,`${e.category} · ${e.muscle} · ${e.equipment}`)))+
+    group('Szablony treningów',r.templates.map((t)=>item('template',t.id,t.name,`ćwiczeń: ${(t.exercises||[]).length}`)))+
+    group('Plany',r.plans.map((pl)=>item('plan',pl.id,pl.name,pl.kind==='builtin'?'Plan wbudowany':'Twój plan')));
+  box.innerHTML=html||'<div class="empty">Brak wyników. Sprawdź pisownię albo wpisz krótszą frazę.</div>';
+}
+function searchGo(kind,id){
+  closeGlobalSearch();
+  if(kind==='client') go('client',id,'pomiary');
+  else if(kind==='exercise') exerciseDetail(id);
+  else if(kind==='template') go('trainings');
+  else if(kind==='plan') go('plans');
+}
 
 /* ---------- API dla widoków + start ---------- */
 let deferredInstallPrompt=null;
@@ -2989,6 +3227,7 @@ window.App={
   printWorkoutCard, printDocument, downloadReportHtml,
   downloadPrintHtml:()=>downloadPrintHtml(currentPrintTitle,'medpro2-dokument-'+today()+'.html'),
   setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome, toggleSection,
+  toggleFab, quickAction, quickPick, openGlobalSearch, closeGlobalSearch, globalSearchInput, searchGo,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),

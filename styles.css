@@ -352,3 +352,35 @@ h3.sec.collapse-static{font-size:.98rem;color:var(--blue-dark);padding-left:10px
 .collapse-small .collapse-static{margin:10px 0 8px;font-size:.92rem}
 @media (prefers-reduced-motion: reduce){.collapse-chevron{transition:none}}
 @media print{.collapse-body[hidden]{display:block}.collapse-chevron{display:none}}
+
+/* ---------- Rekordy PR, superserie, typy serii ---------- */
+.badge.pr-badge{background:#fff3cd;color:#7a5200;border-color:#f0d48a;font-weight:900}
+.badge.superset-badge{background:#ede9fe;color:#5b21b6;border-color:#d6c8fb}
+.badge.settype-badge{background:#fff4e0;color:#8a5200;border-color:#f3ddba}
+.live-ex.live-ss{border-left:6px solid #7c3aed}
+.live-ex.ss-A{border-left-color:#7c3aed}.live-ex.ss-B{border-left-color:#0f766e}
+.live-ex.ss-C{border-left-color:#b45309}.live-ex.ss-D{border-left-color:#be185d}
+.live-ex.ss-E{border-left-color:#1d4ed8}.live-ex.ss-F{border-left-color:#4d7c0f}
+.live-ex.ss-not-last{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:0}
+.live-ex.ss-not-first{margin-top:0;border-top-left-radius:0;border-top-right-radius:0}
+
+/* ---------- Szybkie akcje (FAB) + wyszukiwarka globalna ---------- */
+#fabWrap{position:fixed;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:55;
+  display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+body.has-live-bar #fabWrap{bottom:calc(156px + env(safe-area-inset-bottom))}
+#fabBtn{width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--blue),var(--blue-dark));
+  color:#fff;font-size:2rem;line-height:1;font-weight:700;box-shadow:0 12px 28px rgba(6,74,104,.4);
+  display:flex;align-items:center;justify-content:center;transition:transform .2s ease}
+#fabBtn.open{transform:rotate(45deg)}
+#fabMenu{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#fabMenu[hidden]{display:none}
+#fabMenu button{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px;
+  font:inherit;font-weight:700;color:var(--blue-dark);text-align:left;box-shadow:var(--shadow);min-height:48px}
+#fabMenu button:active{background:var(--sky)}
+.search-back{z-index:88}
+@media(min-width:900px){
+  #fabWrap{right:28px;bottom:28px}
+  body.has-live-bar #fabWrap{bottom:104px}
+}
+@media (prefers-reduced-motion: reduce){#fabBtn{transition:none}}
+@media print{#fabWrap,.search-back{display:none!important}}
