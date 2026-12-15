@@ -85,9 +85,53 @@ let db = loadDb();
 let route = { view:'dashboard', clientId:null, tab:'pomiary' };
 let ui = { period:'month', measChart:'weight', testChart:'', progExercise:'', exQ:'', exCat:'', exMuscle:'', exEquip:'', clientQ:'' };
 
-function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[], notes:[] }; }
+/* ---------- Personalizacja (localStorage, poza bazą pacjentów) ---------- */
+const PREFS_KEY='medpro2_prefs_v1';
+const ACCENTS={
+  blekit:{label:'Błękit',accent:'#0b7fab',dark:'#064a68',light:'#22a7d8'},
+  granat:{label:'Granat',accent:'#1e40af',dark:'#172554',light:'#3b82c4'},
+  turkus:{label:'Turkus',accent:'#0f766e',dark:'#0b4f4a',light:'#14b8a6'},
+  fiolet:{label:'Fiolet',accent:'#6d28d9',dark:'#4c1d95',light:'#8b5cf6'},
+  grafit:{label:'Grafit',accent:'#475569',dark:'#1e293b',light:'#64748b'}
+};
+let prefs=(()=>{ try{ return Object.assign({accent:'blekit',textSize:'normal',trainerName:'Rafał'},
+  JSON.parse(localStorage.getItem(PREFS_KEY)||'{}')); }catch(e){ return {accent:'blekit',textSize:'normal',trainerName:'Rafał'}; } })();
+function savePrefs(){ try{ localStorage.setItem(PREFS_KEY,JSON.stringify(prefs)); }catch(e){} }
+function applyPrefs(){
+  const a=ACCENTS[prefs.accent]||ACCENTS.blekit;
+  const root=document.documentElement;
+  root.style.setProperty('--accent',a.accent);
+  root.style.setProperty('--accent-dark',a.dark);
+  root.style.setProperty('--accent-light',a.light);
+  root.style.setProperty('--blue',a.accent);
+  root.style.setProperty('--blue-dark',a.dark);
+  root.style.fontSize=prefs.textSize==='large'?'18px':'16px';
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content',a.accent);
+}
+function setAccent(key){ if(!ACCENTS[key]) return; prefs.accent=key; savePrefs(); applyPrefs(); render(); }
+function setTextSize(v){ prefs.textSize=v==='large'?'large':'normal'; savePrefs(); applyPrefs(); render(); }
+function setTrainerName(v){ prefs.trainerName=String(v||'').trim(); savePrefs(); }
+function personalizationHtml(){
+  return `<h2 class="sec">Personalizacja</h2>
+  <div class="card">
+    <label>Kolor akcentu</label>
+    <div class="chips">${Object.entries(ACCENTS).map(([k,a])=>
+      `<button type="button" class="chip ${prefs.accent===k?'on':''}" onclick="App.setAccent('${k}')" aria-pressed="${prefs.accent===k}"><span class="accent-dot" style="background:${a.accent}"></span>${a.label}</button>`).join('')}</div>
+    <label>Rozmiar tekstu</label>
+    <div class="chips">
+      <button type="button" class="chip ${prefs.textSize!=='large'?'on':''}" onclick="App.setTextSize('normal')" aria-pressed="${prefs.textSize!=='large'}">Normalny</button>
+      <button type="button" class="chip ${prefs.textSize==='large'?'on':''}" onclick="App.setTextSize('large')" aria-pressed="${prefs.textSize==='large'}">Duży</button>
+    </div>
+    <label for="trainerName">Imię trenera (powitanie na panelu głównym)</label>
+    <input id="trainerName" type="text" value="${esc(prefs.trainerName||'')}" placeholder="np. Rafał" oninput="App.setTrainerName(this.value)">
+    <p class="hint">Zmiany działają od razu i zapisują się na tym urządzeniu.</p>
+  </div>`;
+}
+
+function emptyDb(){ return { clients:[], measurements:[], painEntries:[], testEntries:[], templates:[], sessions:[], customExercises:[], notes:[], plans:[] }; }
 function loadDb(){
-  try { const raw = localStorage.getItem(LS_KEY); if (raw){ const d=Object.assign(emptyDb(), JSON.parse(raw)); d.notes ||= []; return d; } } catch(e) {}
+  try { const raw = localStorage.getItem(LS_KEY); if (raw){ const d=Object.assign(emptyDb(), JSON.parse(raw)); d.notes ||= []; d.plans ||= []; return d; } } catch(e) {}
   return emptyDb();
 }
 let localChangeSeq = 0;
@@ -509,6 +553,8 @@ function render(){
     const active = route.view === v || (v === 'clients' && route.view === 'client') || (v === 'more' && route.view === 'tests');
     b.classList.toggle('active', active);
   });
+  const gear=document.getElementById('settingsBtn');
+  if(gear) gear.classList.toggle('active', route.view==='more'||route.view==='tests');
   const app = document.getElementById('app');
   if (route.view === 'dashboard') app.innerHTML = viewDashboard();
   else if (route.view === 'clients') app.innerHTML = viewClients();
@@ -536,7 +582,7 @@ const WELCOME_STEPS=[
   {icon:'👥',title:'Podopieczni',text:'Profile osób, z którymi pracujesz: pomiary obwodów i masy, diagram bólu, testy funkcjonalne, notatki i raporty PDF z postępami.'},
   {icon:'🏋️',title:'Treningi',text:'Składaj szablony treningów z biblioteki ćwiczeń, przypisuj je podopiecznym na konkretną datę i prowadź trening na żywo z odhaczaniem serii i timerem przerwy.'},
   {icon:'📚',title:'Ćwiczenia',text:'Biblioteka siłowni, masy ciała i kinezyterapii z grafikami, techniką, prewencją urazów i typowymi błędami. Możesz dodawać własne wersje ćwiczeń.'},
-  {icon:'🔒',title:'Dane bezpieczne',text:'Aplikacja działa offline, a dane podopiecznych zapisują się na urządzeniu i synchronizują wyłącznie w formie zaszyfrowanej. Backup ustawisz w zakładce Więcej.'}
+  {icon:'🔒',title:'Dane bezpieczne',text:'Aplikacja działa offline, a dane podopiecznych zapisują się na urządzeniu i synchronizują wyłącznie w formie zaszyfrowanej. Backup ustawisz w ustawieniach (zębatka ⚙ u góry ekranu).'}
 ];
 let welcomeStep=0;
 function showWelcome(step=0){
@@ -593,7 +639,7 @@ function viewDashboard(){
   <section class="hero">
     <svg class="hero-pulse" viewBox="0 0 320 90" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,58 70,58 92,58 108,26 126,74 140,44 152,58 320,58"/></svg>
     <div class="hero-date">${dateLabel}</div>
-    <h1>${greeting}, Rafał</h1>
+    <h1>${greeting}, ${esc(prefs.trainerName||'Rafał')}</h1>
     <p class="hero-sub">${heroSub}</p>
     <div class="actions">
       <button class="btn hero-btn-main" onclick="App.clientForm()">+ Podopieczny</button>
@@ -1113,13 +1159,13 @@ function viewTrainings(){
   <div class="actions"><button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>
   <button class="btn secondary" onclick="App.sessionForm('')">+ Zarejestruj trening</button></div>
   ${progressionHtml(null)}
-  ${builtinPlansHtml()}
   <h2 class="sec">Szablony treningów</h2>
-  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo zacznij od gotowego planu powyżej.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
+  <div class="list">${db.templates.map(templateCard).join('')||emptyState('🏋️','Brak szablonów treningów','Utwórz własny trening z biblioteki ćwiczeń albo skorzystaj z planu na dole strony.','<button class="btn" onclick="App.templateForm()">+ Nowy szablon treningu</button>')}</div>
   <h2 class="sec">Zaplanowane</h2>
   <div class="list">${upcoming.map((s)=>sessionCard(s,true)).join('')||emptyState('📅','Brak zaplanowanych treningów','Przypisz szablon treningu podopiecznemu na konkretną datę, a pojawi się tutaj i na panelu głównym.')}</div>
   <h2 class="sec">Ostatnie treningi</h2>
-  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo użyj gotowego planu powyżej.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>`;
+  <div class="list">${recent.map((s)=>sessionCard(s,true)).join('')||emptyState('🏋️','Brak treningów','Zarejestruj pierwszy trening albo wybierz plan na dole strony.','<button class="btn" onclick="App.sessionForm(\'\')">+ Zarejestruj trening</button>')}</div>
+  ${plansHtml()}`;
 }
 function tabClientTrainings(c){
   const sessions=clientSessions(c.id);
@@ -1130,7 +1176,9 @@ function tabClientTrainings(c){
     <h2 class="sec">Historia i plan treningów</h2>
     <div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false)).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Zarejestruj trening albo przypisz mu szablon z zakładki Treningi.',`<button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>`)}</div>`;
 }
-function templateForm(id, presetExerciseId){
+let pendingPlanId=null;
+function templateForm(id, presetExerciseId, planId){
+  pendingPlanId=planId||null;
   const t=id?db.templates.find((x)=>x.id===id):{name:'',description:'',exercises:presetExerciseId?[{exerciseId:presetExerciseId,sets:3,reps:10}]:[{}]};
   exerciseRowClientId='';
   openModal(`<h2>${id?'Edytuj szablon treningu':'Nowy szablon treningu'}</h2>
@@ -1146,12 +1194,17 @@ function saveTemplate(ev,id){
   const data={name:f.get('name').trim(),description:f.get('description').trim(),exercises:collectExerciseRows('tplExercises')};
   if(!data.exercises.length){ toast('Dodaj co najmniej jedno ćwiczenie'); return false; }
   if(id) Object.assign(db.templates.find((x)=>x.id===id),data);
-  else db.templates.push({id:uid(),...data});
+  else { const nt={id:uid(),...data}; db.templates.push(nt);
+    if(pendingPlanId){ const pl=(db.plans||[]).find((x)=>x.id===pendingPlanId);
+      if(pl && !pl.templateIds.includes(nt.id)) pl.templateIds.push(nt.id); } }
+  pendingPlanId=null;
   saveDb(); closeModal(); if(route.view!=='trainings') route.view='trainings'; render(); toast('Zapisano szablon treningu'); return false;
 }
 function deleteTemplate(id){
   if(!confirm('Usunąć szablon treningu? Zapisane treningi podopiecznych zostaną.')) return;
-  db.templates=db.templates.filter((x)=>x.id!==id); saveDb(); render(); toast('Usunięto szablon');
+  db.templates=db.templates.filter((x)=>x.id!==id);
+  (db.plans||[]).forEach((pl)=>{ pl.templateIds=(pl.templateIds||[]).filter((tid)=>tid!==id); });
+  saveDb(); render(); toast('Usunięto szablon');
 }
 function assignForm(templateId){
   const t=db.templates.find((x)=>x.id===templateId);
@@ -1387,17 +1440,80 @@ function reportHtml(c){
   </div>`;
 }
 function tabReport(c){
-  return `<div class="actions"><button class="btn" onclick="App.printReport('${c.id}')">Pobierz / drukuj PDF</button></div>
-  <p class="sub">Podgląd raportu. Po kliknięciu wybierz „Zapisz jako PDF” w oknie drukowania telefonu/przeglądarki.</p>
+  return `<div class="actions"><button class="btn" onclick="App.printReport('${c.id}')">Pobierz / drukuj PDF</button>
+  <button class="btn secondary" onclick="App.downloadReportHtml('${c.id}')">Pobierz raport jako plik HTML</button></div>
+  <p class="sub">Podgląd raportu. Po kliknięciu wybierz „Zapisz jako PDF” w oknie drukowania telefonu/przeglądarki.
+  Jeśli drukowanie nie działa (np. w aplikacji APK), pobierz raport jako plik HTML i otwórz go w przeglądarce.</p>
   <div class="card"><label for="reportNotes">Wnioski i uwagi do raportu</label>
     <textarea id="reportNotes" placeholder="Podsumowanie okresu, zalecenia, plan na kolejne tygodnie…">${esc(c.reportNotes||'')}</textarea>
     <div class="actions"><button class="btn secondary" onclick="App.saveReportNotes('${c.id}')">Zapisz wnioski</button></div></div>
   <div class="card">${reportHtml(c)}</div>`;
 }
+let currentPrintTitle='MedPro2.0';
+function printDocument(title){
+  const t=title||currentPrintTitle||'MedPro2.0';
+  if(window.AndroidPrint && typeof AndroidPrint.printPage==='function'){
+    AndroidPrint.printPage(t);
+  } else {
+    window.print();
+  }
+}
 function printReport(cid){
   const c=clientById(cid); if(!c) return;
   document.getElementById('printArea').innerHTML=reportHtml(c);
-  setTimeout(()=>window.print(),60);
+  currentPrintTitle='Raport – '+c.name;
+  setTimeout(()=>printDocument(currentPrintTitle),60);
+}
+function standaloneHtml(title, bodyHtml){
+  return `<!DOCTYPE html><html lang="pl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title><style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0d2b3a;margin:24px;line-height:1.5}
+.report h1{color:#064a68;margin:0}
+.rep-head{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #0b7fab;padding-bottom:12px;margin-bottom:14px}
+.rep-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.rep-stat{border:1px solid #d3e6ee;border-radius:12px;padding:10px;background:#f4fafc}
+.rep-stat b{display:block;font-size:1.25rem;color:#064a68}
+.icon{width:20px;height:20px;vertical-align:-4px;fill:#0b7fab}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:9px 8px;border-bottom:1px solid #d3e6ee;text-align:left;vertical-align:top}
+th{color:#064a68;background:#e6f5fb}
+.table-wrap{overflow-x:auto;border:1px solid #d3e6ee;border-radius:14px}
+.body-diagram{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.body-box{border:1px solid #c3e6f4;border-radius:18px;padding:10px;text-align:center}
+.body-box svg{width:100%;max-width:230px;height:auto}
+.chart svg{width:100%;height:auto}
+.badge{display:inline-block;background:#e6f5fb;color:#064a68;border:1px solid #c3e6f4;border-radius:999px;padding:2px 9px;font-size:.74rem;font-weight:700;margin:2px 3px 2px 0}
+.muted{color:#456273}.small{font-size:.85rem}
+.up{color:#0d6e4f;font-weight:800}.down{color:#b02a1e;font-weight:800}.flat{color:#456273;font-weight:700}
+.wc-ex{display:flex;gap:14px;border:1px solid #d3e6ee;border-radius:14px;padding:12px;margin-bottom:12px}
+.wc-thumb{flex:none;width:110px;height:110px;border:1px solid #c3e6f4;border-radius:12px;overflow:hidden}
+.wc-thumb svg,.wc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.wc-name{font-weight:800;font-size:1.05rem;color:#064a68}
+.wc-dose{font-weight:700;margin:3px 0 6px}
+.wc-tech{margin:4px 0;font-size:.92rem}
+.wc-notes{margin:8px 0 0;color:#456273;font-size:.9rem}
+@media print{body{margin:0}@page{margin:10mm}}
+</style></head><body>${bodyHtml}</body></html>`;
+}
+function downloadPrintHtml(title, filename){
+  const area=document.getElementById('printArea');
+  if(!area || !area.innerHTML.trim()){ toast('Najpierw otwórz raport lub kartę treningową'); return; }
+  const blob=new Blob([standaloneHtml(title, area.innerHTML)],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Pobrano plik HTML');
+}
+function downloadReportHtml(cid){
+  const c=clientById(cid); if(!c) return;
+  document.getElementById('printArea').innerHTML=reportHtml(c);
+  currentPrintTitle='Raport – '+c.name;
+  const slug=c.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/ł/g,'l').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'podopieczny';
+  downloadPrintHtml(currentPrintTitle, `raport-${slug}-${today()}.html`);
 }
 function saveReportNotes(cid){
   clientById(cid).reportNotes=document.getElementById('reportNotes').value.trim();
@@ -2040,7 +2156,8 @@ async function restoreBackup(){
 
 /* ---------- Więcej / ustawienia / dane ---------- */
 function viewMore(){
-  return `<h1 class="page">Więcej</h1><p class="sub">Testy, dane, backup i informacje o aplikacji.</p>
+  return `<h1 class="page">Ustawienia i więcej</h1><p class="sub">Personalizacja, testy, dane, backup i informacje o aplikacji.</p>
+  ${personalizationHtml()}
   <h2 class="sec">Instalacja aplikacji</h2>
   <div class="card">
     <p>Zainstaluj MedPro2.0 jako osobną aplikację z własną ikoną na ekranie głównym.
@@ -2079,6 +2196,7 @@ function viewMore(){
       <dt>Pomiary</dt><dd>${db.measurements.length}</dd>
       <dt>Treningi (sesje)</dt><dd>${db.sessions.length}</dd>
       <dt>Szablony treningów</dt><dd>${db.templates.length}</dd>
+      <dt>Własne plany</dt><dd>${(db.plans||[]).length}</dd>
       <dt>Wyniki testów</dt><dd>${db.testEntries.length}</dd>
       <dt>Wpisy bólowe</dt><dd>${db.painEntries.length}</dd>
       <dt>Własne ćwiczenia</dt><dd>${db.customExercises.length}</dd>
@@ -2309,7 +2427,7 @@ function deleteNote(id){
   saveDb(); render(); toast('Usunięto notatkę');
 }
 
-/* ---------- Gotowe plany ---------- */
+/* ---------- Plany (wbudowane + własne, na dole zakładki Treningi) ---------- */
 const PLAN_EX=(id,sets,reps,rest,notes)=>({exerciseId:id,sets,reps,weight:0,rir:'',rest,tempo:'',notes:notes||''});
 const BUILTIN_PLANS=[
  {id:'plan-bark',name:'Powrót po urazie barku',desc:'Stopniowa odbudowa rotatorów i kontroli łopatki, bez bólu >3/10.',
@@ -2330,22 +2448,112 @@ const BUILTIN_PLANS=[
    {name:'Kręgosłup A – stabilizacja',exercises:[PLAN_EX('bw-040',3,8,45,'Wydech, żebra w dół'),PLAN_EX('bw-047',3,8,45,'Na stronę'),PLAN_EX('bw-039',3,30,45,'Sekundy na stronę'),PLAN_EX('bw-031',3,12,60)]},
    {name:'Kręgosłup B – mobilność i pośladki',exercises:[PLAN_EX('kin-027',2,10,30),PLAN_EX('kin-028',2,8,30,'Na stronę'),PLAN_EX('kin-039',3,12,45,'Na stronę'),PLAN_EX('gym-076',3,10,60,'Na stronę, bez rotacji')]}]}
 ];
-function builtinPlansHtml(){
-  return `<h2 class="sec">Gotowe plany</h2>
-  <div class="list">${BUILTIN_PLANS.map((p)=>`<div class="card">
-    <div class="title">${esc(p.name)}</div>
-    <p class="muted small">${esc(p.desc)} Treningów: ${p.trainings.length}.</p>
-    <div>${p.trainings.map((t)=>`<span class="badge">${esc(t.name)} (${t.exercises.length} ćw.)</span>`).join('')}</div>
-    <div class="actions"><button class="btn small" onclick="App.usePlan('${p.id}')">Użyj planu</button></div></div>`).join('')}</div>`;
+function builtinTrainingTemplate(plan, t, idx){
+  const key=plan.id+':'+idx;
+  let tpl=db.templates.find((x)=>x.builtinKey===key)
+        || db.templates.find((x)=>x.name===`${t.name} (${plan.name})`);
+  if(!tpl){
+    tpl={id:uid(),builtinKey:key,name:`${t.name} (${plan.name})`,description:plan.desc,
+      exercises:t.exercises.map((e)=>{const ex=exById(e.exerciseId);return {...e,name:ex?ex.name:'Ćwiczenie'};})};
+    db.templates.push(tpl);
+    return {tpl, added:true};
+  }
+  if(!tpl.builtinKey) tpl.builtinKey=key;
+  return {tpl, added:false};
 }
 function usePlan(planId){
-  const plan=BUILTIN_PLANS.find((p)=>p.id===planId);
+  const plan=BUILTIN_PLANS.find((x)=>x.id===planId);
   if(!plan) return;
-  plan.trainings.forEach((t)=>{
-    db.templates.push({id:uid(),name:`${t.name} (${plan.name})`,description:plan.desc,
-      exercises:t.exercises.map((e)=>{const ex=exById(e.exerciseId);return {...e,name:ex?ex.name:'Ćwiczenie'};})});
+  let added=0;
+  plan.trainings.forEach((t,idx)=>{ if(builtinTrainingTemplate(plan,t,idx).added) added++; });
+  saveDb(); render();
+  toast(added?`Dodano ${added} trening(ów) planu „${plan.name}” do szablonów`
+             :`Treningi planu „${plan.name}” są już w szablonach`);
+}
+function assignBuiltinTraining(planId, idx){
+  const plan=BUILTIN_PLANS.find((x)=>x.id===planId);
+  if(!plan || !plan.trainings[idx]) return;
+  const {tpl}=builtinTrainingTemplate(plan, plan.trainings[idx], idx);
+  saveDb();
+  if(!db.clients.length){ render(); toast('Dodano trening do szablonów. Najpierw dodaj podopiecznego, aby go przypisać.'); return; }
+  assignForm(tpl.id);
+}
+function planTrainingRow(t){
+  return `<div class="plan-training">
+    <span class="grow"><b>${esc(t.name)}</b><br><span class="muted small">ćwiczeń: ${(t.exercises||[]).length}</span></span>
+    <button class="btn small" onclick="App.assignForm('${t.id}')">Przypisz</button>
+    <button class="btn secondary small" onclick="App.templateForm('${t.id}')">Edytuj szablon</button>
+  </div>`;
+}
+function customPlanCard(pl){
+  const tpls=(pl.templateIds||[]).map((id)=>db.templates.find((t)=>t.id===id)).filter(Boolean);
+  return `<div class="card">
+    <div class="title">${esc(pl.name)} <span class="badge good">własny plan</span></div>
+    ${pl.desc?`<p class="muted small">${esc(pl.desc)}</p>`:''}
+    ${tpls.length?tpls.map(planTrainingRow).join(''):'<p class="muted small">Brak treningów w planie – dodaj nowy albo wybierz istniejące szablony przy edycji planu.</p>'}
+    <div class="actions">
+      <button class="btn small" onclick="App.templateForm('','', '${pl.id}')">+ Nowy trening w planie</button>
+      <button class="btn secondary small" onclick="App.planForm('${pl.id}')">Edytuj plan</button>
+      <button class="btn danger small" onclick="App.deletePlan('${pl.id}')">Usuń plan</button>
+    </div></div>`;
+}
+function builtinPlanCard(plan){
+  return `<div class="card">
+    <div class="title">${esc(plan.name)} <span class="badge">wbudowany</span></div>
+    <p class="muted small">${esc(plan.desc)} Treningów: ${plan.trainings.length}.</p>
+    ${plan.trainings.map((t,idx)=>`<div class="plan-training">
+      <span class="grow"><b>${esc(t.name)}</b><br>
+      <span class="muted small">${t.exercises.map((e)=>esc(exById(e.exerciseId)?.name||'Ćwiczenie')).join(' • ')}</span></span>
+      <button class="btn small" onclick="App.assignBuiltinTraining('${plan.id}',${idx})">Przypisz</button>
+    </div>`).join('')}
+    <div class="actions"><button class="btn secondary small" onclick="App.usePlan('${plan.id}')">Dodaj treningi planu do szablonów</button></div>
+  </div>`;
+}
+function plansHtml(){
+  const own=db.plans||[];
+  return `<h2 class="sec">Plany</h2>
+  <p class="sub">Zestawy treningów pogrupowane według potrzeby – np. plan pod siłę albo powrót po urazie barku.
+  Własne plany składasz z istniejących szablonów albo nowych treningów.</p>
+  <div class="actions"><button class="btn" onclick="App.planForm()">+ Nowy plan</button></div>
+  ${own.length?`<h3>Moje plany</h3><div class="list">${own.map(customPlanCard).join('')}</div>`:''}
+  <h3>Plany wbudowane</h3>
+  <div class="list">${BUILTIN_PLANS.map(builtinPlanCard).join('')}</div>`;
+}
+function planForm(id){
+  const pl=id?(db.plans||[]).find((x)=>x.id===id):{name:'',desc:'',templateIds:[]};
+  if(!pl) return;
+  const sel=new Set(pl.templateIds||[]);
+  openModal(`<h2>${id?'Edytuj plan':'Nowy plan'}</h2>
+  <p class="muted small">Plan grupuje treningi pod jedną potrzebę, np. „Siła – FBW” albo „Uraz barku – wzmacnianie obręczy”.</p>
+  <form onsubmit="return App.savePlan(event,'${id||''}')">
+    <label>Nazwa planu *<input name="name" required value="${esc(pl.name)}" placeholder="np. Plan pod siłę"></label>
+    <label>Opis<input name="desc" value="${esc(pl.desc||'')}" placeholder="np. FBW A i B, progresja co tydzień"></label>
+    <h3>Treningi z istniejących szablonów</h3>
+    ${db.templates.length?db.templates.map((t)=>`<label class="checkline"><input type="checkbox" name="tpl" value="${t.id}" ${sel.has(t.id)?'checked':''}> ${esc(t.name)} <span class="muted small">(ćwiczeń: ${(t.exercises||[]).length})</span></label>`).join('')
+      :'<p class="muted small">Brak szablonów – dodaj nowe treningi poniżej.</p>'}
+    <label>Nowe treningi planu (jeden wiersz = nazwa nowego szablonu)
+      <textarea name="newTrainings" placeholder="np. FBW A – siła&#10;FBW B – siła"></textarea></label>
+    <p class="hint">Nowe szablony powstaną puste – ćwiczenia uzupełnisz przyciskiem „Edytuj szablon” w planie.</p>
+    <div class="actions"><button class="btn" type="submit">Zapisz plan</button></div></form>`);
+}
+function savePlan(ev,id){
+  ev.preventDefault(); const f=new FormData(ev.target);
+  const name=String(f.get('name')||'').trim();
+  if(!name){ toast('Podaj nazwę planu'); return false; }
+  const templateIds=f.getAll('tpl').filter((tid)=>db.templates.some((t)=>t.id===tid));
+  String(f.get('newTrainings')||'').split('\n').map((x)=>x.trim()).filter(Boolean).forEach((n)=>{
+    const nt={id:uid(),name:n,description:'',exercises:[]};
+    db.templates.push(nt); templateIds.push(nt.id);
   });
-  saveDb(); render(); toast(`Dodano plan „${plan.name}” do szablonów`);
+  db.plans=db.plans||[];
+  if(id){ const pl=db.plans.find((x)=>x.id===id); if(pl) Object.assign(pl,{name,desc:String(f.get('desc')||'').trim(),templateIds}); }
+  else db.plans.push({id:uid(),name,desc:String(f.get('desc')||'').trim(),templateIds});
+  saveDb(); closeModal(); if(route.view!=='trainings') route.view='trainings'; render(); toast('Zapisano plan'); return false;
+}
+function deletePlan(id){
+  if(!confirm('Usunąć plan? Szablony treningów z planu zostaną na liście szablonów.')) return;
+  db.plans=(db.plans||[]).filter((x)=>x.id!==id);
+  saveDb(); render(); toast('Usunięto plan');
 }
 
 /* ---------- Karta dla podopiecznego (plan domowy / do druku) ---------- */
@@ -2375,9 +2583,12 @@ function printWorkoutCard(kind,id){
   if(kind==='template'){ const t=db.templates.find((x)=>x.id===id); if(!t) return; title=t.name; exercises=t.exercises; }
   else { const s=db.sessions.find((x)=>x.id===id); if(!s) return; title=s.name; exercises=s.exercises; clientName=clientById(s.clientId)?.name||''; }
   document.getElementById('printArea').innerHTML=workoutCardHtml(title,exercises,clientName);
+  currentPrintTitle='Karta treningowa – '+(title||'Trening');
   openModal(`<h2>Karta dla podopiecznego</h2>
-    <p class="muted small">Podgląd karty z grafikami i techniką. Wydrukuj albo zapisz jako PDF i wyślij podopiecznemu.</p>
-    <div class="actions"><button class="btn" onclick="window.print()">Drukuj / zapisz PDF</button></div>
+    <p class="muted small">Podgląd karty z grafikami i techniką. Wydrukuj albo zapisz jako PDF i wyślij podopiecznemu.
+    Jeśli drukowanie nie działa, pobierz kartę jako plik HTML.</p>
+    <div class="actions"><button class="btn" onclick="App.printDocument()">Drukuj / zapisz PDF</button>
+    <button class="btn secondary" onclick="App.downloadPrintHtml()">Pobierz jako plik HTML</button></div>
     <div class="card">${workoutCardHtml(title,exercises,clientName)}</div>`);
 }
 
@@ -2639,7 +2850,10 @@ window.App={
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
-  toggleDictation, saveNote, deleteNote, usePlan, printWorkoutCard, showWelcome, finishWelcome,
+  toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, planForm, savePlan, deletePlan,
+  printWorkoutCard, printDocument, downloadReportHtml,
+  downloadPrintHtml:()=>downloadPrintHtml(currentPrintTitle,'medpro2-dokument-'+today()+'.html'),
+  setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
   syncNow:()=>performSync({manual:true}),
@@ -2661,6 +2875,7 @@ function updateNetBadge(){
 }
 window.addEventListener('offline',updateNetBadge);
 updateNetBadge();
+applyPrefs();
 render();
 maybeShowWelcome();
 startSyncWatchers();
