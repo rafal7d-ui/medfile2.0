@@ -11,7 +11,7 @@ button,input,select,textarea{font:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid #57bfe6;outline-offset:2px;border-radius:8px}
 .topbar{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:12px;
-  padding:10px 16px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  padding:6px 16px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px}
 .brand img{border-radius:10px}
 .brand strong{display:block;font-size:1.15rem;letter-spacing:.2px;color:var(--blue-dark)}
@@ -145,7 +145,7 @@ th{color:var(--blue-dark);background:var(--sky)}
 /* ---------- Układ desktopowy (PC): ta sama aplikacja, lewy sidebar ---------- */
 @media(min-width:900px){
   body{padding-bottom:0;padding-left:240px}
-  .topbar{padding:14px 32px}
+  .topbar{padding:9px 32px}
   .brand strong{font-size:1.3rem}
   .app{max-width:1240px;padding:28px 32px 56px}
   .bottom-nav{left:0;right:auto;top:0;bottom:0;width:240px;display:flex;flex-direction:column;gap:6px;
@@ -311,7 +311,7 @@ th{color:var(--blue-dark);background:var(--sky)}
 
 /* Zębatka ustawień w nagłówku (zamiast kafelka Więcej w nawigacji) */
 .topbar-actions{display:flex;align-items:center;gap:10px;flex:none}
-.settings-btn{width:46px;height:46px;border-radius:50%;border:1px solid var(--sky2);background:#fff;
+.settings-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--sky2);background:#fff;
   color:var(--blue-dark);display:flex;align-items:center;justify-content:center;padding:0}
 .settings-btn svg{width:24px;height:24px;fill:currentColor;display:block}
 .settings-btn:hover{background:var(--sky)}

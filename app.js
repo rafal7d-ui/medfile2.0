@@ -710,11 +710,7 @@ function viewDashboard(){
     <div class="hero-date">${dateLabel}</div>
     <h1>${greeting}, ${esc(prefs.trainerName||'Rafał')}</h1>
     <p class="hero-sub">${heroSub}</p>
-    <div class="actions">
-      <button class="btn hero-btn-main" onclick="App.clientForm()">+ Podopieczny</button>
-      <button class="btn hero-btn" onclick="App.templateForm()">+ Trening</button>
-      <button class="btn hero-btn" onclick="App.go('exercises')">Biblioteka ćwiczeń</button>
-    </div></section>
+    </section>
   <div class="grid2">
     <div class="stat"><div class="num">${db.clients.length}</div><div class="lbl">Podopieczni</div></div>
     <div class="stat"><div class="num">${weekSessions.length}</div><div class="lbl">Treningi w tym tygodniu (${weekSessions.filter((s)=>s.status==='done').length} wykonanych)</div></div>
