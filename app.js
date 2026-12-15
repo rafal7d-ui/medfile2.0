@@ -551,8 +551,11 @@ function bodyDiagram(side, selectedIds, interactive, sex){
   const dots = zones.map(([id,label,,x,y]) =>
     `<g class="zone-dot ${sel.has(id)?'selected':''}" data-zone="${id}" ${interactive?`tabindex="0" role="button" aria-label="${esc(label)}" onclick="App.toggleZone('${id}')"`:''}>
        <title>${esc(label)}</title><circle cx="${x}" cy="${y}" r="11"/></g>`).join('');
+  const hairBack = female
+    ? `<path d="M74 30 a26 28 0 0 1 52 0 l5 58 q-12 7 -17 -1 l-2 -30 a12 13 0 0 0 -24 0 l-2 30 q-5 8 -17 1 z" fill="#5b3a29"/>`
+    : '';
   const hair = female
-    ? `<path d="M76 34 a24 27 0 0 1 48 0 l4 52 q-10 6 -14 -2 l-3 -34 a11 12 0 0 0 -22 0 l-3 34 q-4 8 -14 2 z" fill="#5b3a29"/>`
+    ? `<path d="M79 27 a21 25 0 0 1 42 0 q-10 -9 -21 -9 q-11 0 -21 9 z" fill="#5b3a29"/>`
     : `<path d="M79 28 a21 25 0 0 1 42 0 l0 -8 a21 18 0 0 0 -42 0 z" fill="#5b3a29"/>`;
   const torso = female
     ? `<path d="M64 68 Q100 54 136 68 L124 128 Q122 148 130 162 Q100 174 70 162 Q78 148 76 128 Z" fill="#bfe0ef" stroke="#7fb8cf" stroke-width="2"/>
@@ -562,6 +565,7 @@ function bodyDiagram(side, selectedIds, interactive, sex){
   const armW = female ? 21 : 25;
   const legW = female ? 28 : 31;
   return `<svg viewBox="0 0 200 410" role="img" aria-label="Diagram anatomiczny – ${side==='front'?'przód':'tył'}${female?' (kobieta)':' (mężczyzna)'}">
+    ${hairBack}
     <ellipse cx="100" cy="30" rx="21" ry="26" fill="#f2c49b"/>
     ${hair}
     <rect x="90" y="50" width="20" height="18" rx="7" fill="#e8b088"/>
@@ -769,11 +773,17 @@ function clientListHtml(){
     ? emptyState('🔍','Nie znaleziono podopiecznych','Sprawdź pisownię albo wyczyść wyszukiwanie.')
     : emptyState('👥','Brak podopiecznych','Dodaj pierwszą osobę, aby prowadzić jej pomiary, treningi i raporty.','<button class="btn" onclick="App.clientForm()">+ Dodaj podopiecznego</button>');
 }
+function clientAge(c){
+  const y = Number(c && c.birthYear);
+  if (!y || y < 1920 || y > new Date().getFullYear()) return null;
+  return new Date().getFullYear() - y;
+}
 function clientForm(id){
-  const c = id ? clientById(id) : {name:'',sex:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
+  const c = id ? clientById(id) : {name:'',sex:'',birthYear:'',goal:'',phone:'',notes:'',medical:'',packageSize:'',packageEnd:''};
   openModal(`<h2>${id?'Edytuj podopiecznego':'Nowy podopieczny'}</h2>
   <form onsubmit="return App.saveClient(event,'${id||''}')">
     <label>Imię i nazwisko *<input name="name" required value="${esc(c.name)}" autocomplete="name"></label>
+    <label>Rok urodzenia (wiek policzy się sam)<input name="birthYear" type="number" min="1920" max="2100" step="1" value="${c.birthYear??''}" placeholder="np. 1990"></label>
     <label>Płeć<select name="sex">
       <option value="" ${!c.sex?'selected':''}>— wybierz —</option>
       <option value="female" ${c.sex==='female'?'selected':''}>Kobieta</option>
@@ -793,7 +803,7 @@ function clientForm(id){
 }
 function saveClient(ev,id){
   ev.preventDefault(); const f = new FormData(ev.target);
-  const data = {name:f.get('name').trim(),sex:f.get('sex')||'',goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim(),packageSize:num(f.get('packageSize')),packageEnd:f.get('packageEnd')||''};
+  const data = {name:f.get('name').trim(),sex:f.get('sex')||'',birthYear:num(f.get('birthYear')),goal:f.get('goal').trim(),phone:f.get('phone').trim(),medical:f.get('medical').trim(),notes:f.get('notes').trim(),packageSize:num(f.get('packageSize')),packageEnd:f.get('packageEnd')||''};
   if (id) Object.assign(clientById(id), data);
   else { const c = {id:uid(),createdAt:today(),reportNotes:'',...data}; db.clients.push(c); route.clientId = c.id; route.view='client'; route.tab='pomiary'; }
   saveDb(); closeModal(); render(); toast('Zapisano podopiecznego'); return false;
@@ -824,7 +834,7 @@ function viewClient(){
   <div class="card"><div style="display:flex;gap:13px;align-items:center">
     <span class="avatar" style="width:58px;height:58px;font-size:1.2rem">${esc(initials(c.name))}</span>
     <div class="grow" style="flex:1"><div class="title" style="font-size:1.25rem">${esc(c.name)}</div>
-    <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.sex?` • ${c.sex==='female'?'Kobieta':'Mężczyzna'}`:''}${c.phone?' • '+esc(c.phone):''}</div></div></div>
+    <div class="muted small">${esc(c.goal||'Bez określonego celu')}${c.sex?` • ${c.sex==='female'?'Kobieta':'Mężczyzna'}`:''}${clientAge(c)!==null?` • ${clientAge(c)} lat`:''}${c.phone?' • '+esc(c.phone):''}</div></div></div>
     ${c.medical?`<p><span class="badge warn">Uwagi medyczne</span><br>${esc(c.medical)}</p>`:''}
     ${c.notes?`<p class="muted">${esc(c.notes)}</p>`:''}
     <div class="actions"><button class="btn secondary small" onclick="App.clientForm('${c.id}')">Edytuj profil</button></div></div>
