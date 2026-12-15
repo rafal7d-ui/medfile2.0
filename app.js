@@ -350,7 +350,7 @@ function artPoseFor(ex){
   if(has('dead bug','martwy robak'))return'dead-bug';
   if(has('most biodrowy','mostek'))return'glute-bridge';
   if(has('hip thrust'))return'hip-thrust';
-  if(has('face pull'))return'face-pull';
+  if(has('face pull'))return'face-pull2';
   if(has('pullover'))return'pullover';
   if(has('landmine'))return'landmine';
   if(has('butterfly'))return'butterfly';
@@ -1975,6 +1975,12 @@ function viewMore(){
     <button class="row-item" onclick="App.go('exercises')"><span class="grow"><span class="title">Biblioteka ćwiczeń (${allExercises().length})</span><br><span class="muted small">Siłownia, masa ciała, kinezyterapia + własne wersje</span></span><span>›</span></button>
   </div>
   ${backupSectionHtml()}
+  <h2 class="sec">Grafiki ćwiczeń</h2>
+  <div class="card"><p class="muted small">Część ilustracji ćwiczeń pochodzi z projektu
+  <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>
+  (© Greg Priday i współtwórcy Everkinetic) i jest używana na licencji
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
+  Pozostałe grafiki są oryginalnymi ilustracjami przygotowanymi dla MedPro2.0.</p></div>
   <h2 class="sec">Dane i backup ręczny</h2>
   <div class="card">
     <p class="muted small">Dane zapisują się lokalnie na urządzeniu (localStorage) i działają offline.
