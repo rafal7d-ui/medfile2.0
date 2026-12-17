@@ -229,6 +229,7 @@ function artPoseFor(ex){
   const n=(ex.name||'').toLowerCase(), eq=(ex.equipment||'').toLowerCase(), cat=ex.category||'';
   const has=(...ws)=>ws.some(w=>n.includes(w));
 
+  if(has('plank punch','wypychaniem kettlebell'))return'plank-punch-kb';
   /* Lista Rafała 2026-12-15: osobne grafiki per ćwiczenie */
   if(has('wall slides'))return'wall-slides';
   if(has('finger ladder','wspinaczka palcami'))return'finger-ladder';

@@ -2813,5 +2813,19 @@ window.MEDPRO_EXERCISES = [
   "mistakes": "Szarpanie, niepełny zakres, złe ustawienie maszyny.",
   "video": "https://www.youtube.com/results?search_query=Zgięcie+grzbietowe+stopy+z+gumą+technika",
   "custom": false
+ },
+ {
+   "id": "gym-101",
+   "name": "Plank na jednym przedramieniu z wypychaniem kettlebell (plank punch)",
+   "category": "Siłownia",
+   "muscle": "Brzuch",
+   "equipment": "Kettlebell",
+   "level": "Średni",
+   "pattern": "core",
+   "technique": "Pozycja deski na jednym przedramieniu: łokieć ręki podporowej dokładnie pod barkiem, ciało w jednej linii od głowy do pięt, oparcie na palcach stóp, brzuch i pośladki napięte. Drugą ręką chwyć kettlebell i powoli wypychaj go przed siebie tuż nad podłogą, jakbyś wyprowadzał cios, po czym kontrolowanie cofnij do barku. Tułów i biodra nieruchome, bez rotacji w stronę ręki pracującej. Schemat z filmu: 3 serie po 40 s na każdą stronę.",
+   "prevention": "Zacznij od lekkiego kettlebell i krótszych serii; jakość pozycji ważniejsza niż ciężar. Przy bólu barku ręki podporowej lub odcinka lędźwiowego przerwij i wybierz łatwiejszy wariant antyrotacyjny. Nadgarstek ręki pracującej trzymaj prosto, kettlebell prowadź nisko nad podłogą.",
+   "mistakes": "Rotacja tułowia i opadanie biodra po stronie ręki pracującej, zapadanie lędźwi, łokieć podporowy wysunięty przed bark, wstrzymywanie oddechu, za ciężki kettlebell i szarpanie ruchem.",
+   "video": "https://youtube.com/shorts/6C4KoWztm5E",
+   "custom": false
  }
 ];
