@@ -3130,7 +3130,7 @@ function launchCreateSession(cid, name, exercises, templateId, planName){
   const s={id:uid(),clientId:cid,templateId:templateId||null,date:today(),name:name||'Trening',
     status:'planned',exercises:JSON.parse(JSON.stringify(exercises||[])),notes:''};
   if(planName) s.planName=planName;
-  db.sessions.push(s); saveDb(); closeModal(); startLive(s.id);
+  db.sessions.push(s); saveDb(); closeModal(); startLive(s.id,{created:true});
   return s;
 }
 function launchSession(sessionId){ closeModal(); startLive(sessionId); }
@@ -3169,12 +3169,18 @@ const LIVE_KEY='medpro2_live_v1';
 let live=null, liveTimer=null, liveAudio=null;
 function saveLive(){ try{ if(live) localStorage.setItem(LIVE_KEY,JSON.stringify(live)); else localStorage.removeItem(LIVE_KEY); }catch(e){} }
 function loadLive(){ try{ const raw=localStorage.getItem(LIVE_KEY); if(raw) live=JSON.parse(raw); }catch(e){} }
-function startLive(sessionId){
+function startLive(sessionId,opts){
   const s=db.sessions.find((x)=>x.id===sessionId);
   if(!s){ toast('Nie znaleziono treningu'); return; }
-  if(live && live.sessionId!==sessionId && !confirm('Trwa inny trening na żywo. Porzucić go i zacząć ten?')) return;
+  if(live && live.sessionId!==sessionId){
+    if(!confirm('Trwa inny trening na żywo. Porzucić go i zacząć ten?')) return;
+    discardLiveSession(live); live=null; saveLive();
+  }
   if(!live || live.sessionId!==sessionId){
     live={sessionId:s.id,clientId:s.clientId,name:s.name||'Trening',startedAt:Date.now(),restEndsAt:null,restTotal:0,
+      created:!!(opts&&opts.created),
+      original:JSON.parse(JSON.stringify({date:s.date,status:s.status,name:s.name,notes:s.notes||'',
+        templateId:s.templateId||null,planName:s.planName||null,exercises:s.exercises||[]})),
       exercises:(s.exercises||[]).map((e)=>({exerciseId:e.exerciseId,name:e.name,rest:Number(e.rest)||90,
         superset:e.superset||'',setType:e.setType||'robocza',
         sets:Array.from({length:Math.max(1,Number(e.sets)||1)},()=>({weight:e.weight??'',reps:e.reps??'',done:false}))}))};
@@ -3234,6 +3240,7 @@ function renderLive(){
       <button class="btn secondary" onclick="App.closeLive()">Pauza (zapisz w tle)</button>
       <button class="btn" onclick="App.finishLive()">Zakończ trening</button>
     </div>
+    <div class="live-cancel"><button type="button" class="btn danger small" onclick="App.cancelLive()">Anuluj trening (nie zapisuj)</button></div>
   </div></div>`;
   tickLiveTimer();
 }
@@ -3376,6 +3383,48 @@ function tickLiveTimer(){
   draw();
   if(live.restEndsAt) liveTimer=setInterval(draw,250);
 }
+let lastFinishedLive=null;
+function discardLiveSession(info){
+  if(!info||!info.sessionId) return false;
+  const idx=db.sessions.findIndex((x)=>x.id===info.sessionId);
+  if(idx<0) return false;
+  if(info.created){ db.sessions.splice(idx,1); }
+  else{
+    const s=db.sessions[idx], o=info.original;
+    if(o){
+      s.status=o.status||'planned'; s.date=o.date||s.date; s.name=o.name||s.name;
+      s.notes=o.notes||''; s.templateId=o.templateId||null;
+      if(o.planName) s.planName=o.planName; else delete s.planName;
+      s.exercises=JSON.parse(JSON.stringify(o.exercises||[]));
+    }else{ s.status='planned'; }
+  }
+  saveDb(); return true;
+}
+function clearLiveState(){
+  live=null; saveLive();
+  clearInterval(liveTimer); liveTimer=null;
+  clearInterval(liveClock); liveClock=null;
+  const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
+  render(); renderLiveBar();
+}
+function cancelLive(){
+  if(!live) return;
+  const doneCount=live.exercises.reduce((a,e)=>a+e.sets.filter((x)=>x.done).length,0);
+  const warn=doneCount?` Masz odhaczone serie (${doneCount}) – też znikną.`:'';
+  if(!confirm('Anulować ten trening? Nie zostanie zapisany w historii podopiecznego.'+warn)) return;
+  discardLiveSession(live);
+  clearLiveState();
+  toast('Trening anulowany — nie zapisano');
+}
+function deleteFinishedLive(){
+  if(!lastFinishedLive) return;
+  const warn=lastFinishedLive.doneCount?` Wykonane serie (${lastFinishedLive.doneCount}) też znikną.`:'';
+  if(!confirm('Usunąć ten trening? Nie zostanie zapisany w historii podopiecznego.'+warn)) return;
+  discardLiveSession(lastFinishedLive);
+  lastFinishedLive=null;
+  closeModal(); render();
+  toast('Trening usunięty — nie zapisano');
+}
 function finishLive(){
   if(!live) return;
   const s=db.sessions.find((x)=>x.id===live.sessionId);
@@ -3405,11 +3454,8 @@ function finishLive(){
     saveDb();
   }
   const dur=fmtElapsed(Date.now()-(live.startedAt||Date.now()));
-  live=null; saveLive();
-  clearInterval(liveTimer); liveTimer=null;
-  clearInterval(liveClock); liveClock=null;
-  const root=document.getElementById('liveRoot'); if(root) root.innerHTML='';
-  render(); renderLiveBar();
+  lastFinishedLive={sessionId:live.sessionId,created:!!live.created,original:live.original||null,doneCount};
+  clearLiveState();
   openModal(`<h2>✅ Trening zakończony</h2>
     <p class="muted small">${esc(workoutName)}${clientName?' • '+esc(clientName):''}</p>
     <div class="grid3" style="margin:12px 0">
@@ -3420,7 +3466,8 @@ function finishLive(){
     ${prs.length?`<h3>🏆 Nowe rekordy (${prs.length})</h3>
       ${prs.map((pr)=>`<p style="margin:8px 0">${prBadgeHtml()} <b>${esc(pr.name)}</b> – ${pr.weight?fmt(pr.weight)+' kg × ':''}${pr.reps} powt.${pr.oneRm?' • 1RM ok. '+fmt(pr.oneRm)+' kg':''}</p>`).join('')}`
       :'<p class="muted">Bez nowych rekordów – solidna robota, progresja przyjdzie z kolejnymi treningami.</p>'}
-    <div class="actions"><button class="btn" onclick="App.closeModal()">Zamknij</button></div>`);
+    <div class="actions"><button class="btn" onclick="App.closeModal()">Zamknij</button>
+      <button class="btn danger" onclick="App.deleteFinishedLive()">🗑 Usuń ten trening</button></div>`);
 }
 loadLive();
 
@@ -3528,7 +3575,7 @@ window.App={
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise, customPhotoChanged, customPhotoRemove,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   openLaunch, launchSearch, launchPickClient, launchPlanPick, launchSession, launchTemplate, launchPlanTraining, launchEmpty, addPlanForClient,
-  startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
+  startLive, closeLive, finishLive, cancelLive, deleteFinishedLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
   toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, assignPlanForm, assignPlan, planForm, savePlan, deletePlan,
   printWorkoutCard, printDocument, downloadReportHtml,

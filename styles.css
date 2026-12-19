@@ -432,3 +432,6 @@ body.has-live-bar #fabWrap{bottom:calc(156px + env(safe-area-inset-bottom))}
 .pain-diff .vas-change{font-size:1.25rem;font-weight:900}
 @media(max-width:640px){.pain-compare{grid-template-columns:1fr}}
 @media print{.pain-compare{grid-template-columns:1fr 1fr;break-inside:avoid}.pain-panel{break-inside:avoid}.pain-vas{font-size:18pt}.pain-zones{font-size:11.5pt}.pain-diff{font-size:11.5pt}}
+
+.live-cancel{display:flex;justify-content:center;padding-top:10px}
+.live-cancel .btn{min-height:44px}
