@@ -735,6 +735,7 @@ function viewDashboard(){
     <div class="hero-date">${dateLabel}</div>
     <h1>${greeting}, ${esc(prefs.trainerName||'Rafał')}</h1>
     <p class="hero-sub">${heroSub}</p>
+    <div class="actions"><button class="btn hero-btn-main launch-hero-btn" onclick="App.openLaunch()">▶ Uruchom trening</button></div>
     </section>
   <div class="grid2">
     <div class="stat"><div class="num">${db.clients.length}</div><div class="lbl">Podopieczni</div></div>
@@ -1346,7 +1347,7 @@ function sessionCard(s, showClient, ctx){
       false,{cls:'collapse-small',level:3}):''}
     ${s.notes?`<p class="muted small">${esc(s.notes)}</p>`:''}
     <div class="actions">
-      ${s.status!=='done'?`<button class="btn small" onclick="App.startLive('${s.id}')">▶ Trening na żywo</button>
+      ${s.status!=='done'?`<button class="btn small launch-play" aria-label="Uruchom trening ${esc(s.name||'')}" title="Uruchom trening" onclick="App.startLive('${s.id}')">▶</button>
       <button class="btn secondary small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Zarejestruj wykonanie</button>`:''}
       <button class="btn secondary small" onclick="App.printWorkoutCard('session','${s.id}')">Karta dla podopiecznego</button>
       <button class="btn secondary small" onclick="App.sessionForm('${s.clientId}','${s.id}')">Edytuj</button>
@@ -1392,12 +1393,13 @@ function viewTrainings(){
 }
 function tabClientTrainings(c){
   const sessions=clientSessions(c.id);
-  return `<div class="actions">
-      <button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>
-      <button class="btn secondary" onclick="App.go('trainings')">Szablony treningów</button></div>
+  return `<div class="actions launch-actions">
+      <button class="btn" onclick="App.openLaunch('${c.id}')">▶ Uruchom trening/plan</button>
+      <button class="btn secondary" onclick="App.sessionForm('${c.id}')">+ Dodaj trening</button>
+      <button class="btn secondary" onclick="App.addPlanForClient('${c.id}')">+ Dodaj plan</button></div>
     ${progressionHtml(c.id)}
     ${collapsible('client-trainings-'+c.id,`Historia i plan treningów (${sessions.length})`,
-      `<div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false,'client')).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Zarejestruj trening albo przypisz mu szablon z zakładki Treningi.',`<button class="btn" onclick="App.sessionForm('${c.id}')">+ Zarejestruj trening</button>`)}</div>`,
+      `<div class="list">${[...sessions].reverse().map((s)=>sessionCard(s,false,'client')).join('')||emptyState('🏋️','Brak treningów tego podopiecznego','Uruchom trening przyciskiem powyżej albo dodaj trening lub plan.')}</div>`,
       false,{empty:!sessions.length})}`;
 }
 let pendingPlanId=null;
@@ -2884,7 +2886,7 @@ function addDaysStr(dateStr, days){
   const d=new Date(dateStr+'T12:00:00'); d.setDate(d.getDate()+days);
   return d.toISOString().slice(0,10);
 }
-function assignPlanForm(kind, planId){
+function assignPlanForm(kind, planId, presetClientId){
   const info=kind==='builtin'
     ? (()=>{const p=BUILTIN_PLANS.find((x)=>x.id===planId); return p?{name:p.name,count:p.trainings.length}:null;})()
     : (()=>{const p=(db.plans||[]).find((x)=>x.id===planId); return p?{name:p.name,count:(p.templateIds||[]).length}:null;})();
@@ -2899,7 +2901,7 @@ function assignPlanForm(kind, planId){
       <label>Odstęp między treningami (dni)<input type="number" name="gap" min="1" max="7" step="1" value="2" required></label>
     </div>
     <h3>Podopieczni</h3>
-    ${db.clients.map((c)=>`<label class="checkline"><input type="checkbox" name="client" value="${c.id}"> ${esc(c.name)}</label>`).join('')}
+    ${db.clients.map((c)=>`<label class="checkline"><input type="checkbox" name="client" value="${c.id}" ${c.id===presetClientId?'checked':''}> ${esc(c.name)}</label>`).join('')}
     <div class="actions"><button class="btn" type="submit">Przypisz plan jako zaplanowany</button></div></form>`);
 }
 function assignPlan(ev, kind, planId){
@@ -2993,6 +2995,132 @@ function printWorkoutCard(kind,id){
     <div class="actions"><button class="btn" onclick="App.printDocument()">Drukuj / zapisz PDF</button>
     <button class="btn secondary" onclick="App.downloadPrintHtml()">Pobierz jako plik HTML</button></div>
     <div class="card">${workoutCardHtml(title,exercises,clientName)}</div>`);
+}
+
+
+/* ---------- Szybkie uruchamianie treningu z podopiecznym ---------- */
+let launchClientId=null;
+function launchPlannedSessions(cid){
+  const t=today();
+  return clientSessions(cid).filter((x)=>x.status!=='done')
+    .sort((a,b)=>((a.date===t?0:a.date>t?1:2)-(b.date===t?0:b.date>t?1:2))||String(a.date).localeCompare(String(b.date)));
+}
+function launchRow(onclick, title, meta, badge){
+  return `<button type="button" class="row-item launch-row" onclick="${onclick}">
+    <span class="launch-play-ico" aria-hidden="true">▶</span>
+    <span class="grow"><span class="title">${esc(title)}</span>${badge?` <span class="badge good">${esc(badge)}</span>`:''}<br>
+    <span class="muted small">${esc(meta)}</span></span><span aria-hidden="true">›</span></button>`;
+}
+function openLaunch(cid){
+  if(!db.clients.length){ toast('Najpierw dodaj podopiecznego'); return clientForm(); }
+  if(cid) return launchPickClient(cid);
+  launchClientId=null;
+  openModal(`<h2>▶ Uruchom trening</h2>
+    <p class="muted small">Wybierz podopiecznego.</p>
+    ${db.clients.length>5?`<input id="launchSearch" type="search" placeholder="Szukaj podopiecznego…" autocomplete="off" oninput="App.launchSearch(this.value)">`:''}
+    <div class="list" id="launchClientList" style="margin-top:12px">${launchClientListHtml('')}</div>`);
+}
+function launchClientListHtml(q){
+  const nq=normText(q);
+  const list=db.clients.filter((c)=>!nq||normText(c.name).includes(nq));
+  if(!list.length) return '<div class="empty">Nie znaleziono podopiecznego.</div>';
+  return list.map((c)=>{
+    const planned=launchPlannedSessions(c.id);
+    const todayS=planned.find((x)=>x.date===today());
+    const meta=todayS?`Na dziś: ${todayS.name||'Trening'}`:(planned.length?`Zaplanowane: ${planned.length}`:(c.goal||'Brak zaplanowanych treningów'));
+    return `<button type="button" class="row-item launch-row" onclick="App.launchPickClient('${c.id}')">
+      <span class="avatar">${esc(initials(c.name))}</span>
+      <span class="grow"><span class="title">${esc(c.name)}</span>${todayS?' <span class="badge good">dziś</span>':''}<br>
+      <span class="muted small">${esc(meta)}</span></span><span aria-hidden="true">›</span></button>`;
+  }).join('');
+}
+function launchSearch(v){
+  const box=document.getElementById('launchClientList');
+  if(box) box.innerHTML=launchClientListHtml(v);
+}
+function launchPickClient(cid){
+  const c=clientById(cid); if(!c) return;
+  launchClientId=cid;
+  const planned=launchPlannedSessions(cid);
+  const todayS=planned.filter((x)=>x.date===today());
+  const rest=planned.filter((x)=>x.date!==today());
+  const own=db.plans||[];
+  const section=(title,rows)=>rows?`<h3>${title}</h3><div class="list">${rows}</div>`:'';
+  openModal(`<h2>▶ Uruchom trening</h2>
+    <p class="muted small">${esc(c.name)} — dotknij trening, aby zacząć od razu.</p>
+    ${section('Na dziś',todayS.map((x)=>launchRow(`App.launchSession('${x.id}')`,x.name||'Trening',
+      `${fmtDate(x.date)}${x.planName?' • plan: '+x.planName:''} • ćwiczeń: ${(x.exercises||[]).length}`,'dziś')).join(''))}
+    ${section('Zaplanowane',rest.map((x)=>launchRow(`App.launchSession('${x.id}')`,x.name||'Trening',
+      `${fmtDate(x.date)}${x.planName?' • plan: '+x.planName:''} • ćwiczeń: ${(x.exercises||[]).length}`)).join(''))}
+    ${section('Szablony treningów',db.templates.map((t)=>launchRow(`App.launchTemplate('${cid}','${t.id}')`,t.name,
+      `ćwiczeń: ${(t.exercises||[]).length}${t.description?' • '+t.description:''}`)).join(''))}
+    ${section('Plany',[
+      ...own.map((pl)=>launchRow(`App.launchPlanPick('${cid}','own','${pl.id}')`,pl.name,
+        `Twój plan • treningów: ${(pl.templateIds||[]).length}`)),
+      ...BUILTIN_PLANS.map((pl)=>launchRow(`App.launchPlanPick('${cid}','builtin','${pl.id}')`,pl.name,
+        `Plan wbudowany • treningów: ${pl.trainings.length}`))
+    ].join(''))}
+    <h3>Od zera</h3>
+    <div class="list">${launchRow(`App.launchEmpty('${cid}')`,'Pusty trening','Dodasz ćwiczenia w trakcie treningu')}</div>
+    <div class="actions"><button class="btn ghost" onclick="App.openLaunch()">‹ Zmień podopiecznego</button></div>`);
+}
+function launchPlanPick(cid, kind, planId){
+  const c=clientById(cid); if(!c) return;
+  let name='', rows='';
+  if(kind==='builtin'){
+    const plan=BUILTIN_PLANS.find((x)=>x.id===planId); if(!plan) return;
+    name=plan.name;
+    rows=plan.trainings.map((t,idx)=>launchRow(`App.launchPlanTraining('${cid}','builtin','${planId}',${idx})`,
+      t.name,`ćwiczeń: ${(t.exercises||[]).length}`)).join('');
+  }else{
+    const pl=(db.plans||[]).find((x)=>x.id===planId); if(!pl) return;
+    name=pl.name;
+    const tpls=(pl.templateIds||[]).map((id)=>db.templates.find((t)=>t.id===id)).filter(Boolean);
+    rows=tpls.map((t)=>launchRow(`App.launchPlanTraining('${cid}','own','${planId}','${t.id}')`,
+      t.name,`ćwiczeń: ${(t.exercises||[]).length}`)).join('')
+      ||'<div class="empty">Plan nie ma jeszcze treningów.</div>';
+  }
+  openModal(`<h2>▶ ${esc(name)}</h2>
+    <p class="muted small">${esc(c.name)} — wybierz trening z planu.</p>
+    <div class="list">${rows}</div>
+    <div class="actions"><button class="btn ghost" onclick="App.launchPickClient('${cid}')">‹ Wróć do wyboru treningu</button></div>`);
+}
+function launchCreateSession(cid, name, exercises, templateId, planName){
+  const s={id:uid(),clientId:cid,templateId:templateId||null,date:today(),name:name||'Trening',
+    status:'planned',exercises:JSON.parse(JSON.stringify(exercises||[])),notes:''};
+  if(planName) s.planName=planName;
+  db.sessions.push(s); saveDb(); closeModal(); startLive(s.id);
+  return s;
+}
+function launchSession(sessionId){ closeModal(); startLive(sessionId); }
+function launchTemplate(cid, templateId){
+  const t=db.templates.find((x)=>x.id===templateId); if(!t) return;
+  launchCreateSession(cid,t.name,t.exercises,t.id,null);
+}
+function launchPlanTraining(cid, kind, planId, ref){
+  if(kind==='builtin'){
+    const plan=BUILTIN_PLANS.find((x)=>x.id===planId);
+    const t=plan&&plan.trainings[ref]; if(!t) return;
+    const {tpl}=builtinTrainingTemplate(plan,t,ref);
+    launchCreateSession(cid,tpl.name,tpl.exercises,tpl.id,plan.name);
+  }else{
+    const pl=(db.plans||[]).find((x)=>x.id===planId);
+    const t=db.templates.find((x)=>x.id===ref); if(!pl||!t) return;
+    launchCreateSession(cid,t.name,t.exercises,t.id,pl.name);
+  }
+}
+function launchEmpty(cid){ launchCreateSession(cid,'Trening',[],null,null); }
+function addPlanForClient(cid){
+  const c=clientById(cid); if(!c) return;
+  const own=db.plans||[];
+  const row=(kind,id,name,meta)=>`<button type="button" class="row-item launch-row" onclick="App.assignPlanForm('${kind}','${id}','${cid}')">
+    <span class="grow"><span class="title">${esc(name)}</span><br><span class="muted small">${esc(meta)}</span></span>
+    <span aria-hidden="true">›</span></button>`;
+  openModal(`<h2>+ Dodaj plan</h2>
+    <p class="muted small">Wybierz plan dla: ${esc(c.name)}. Treningi planu zostaną zaplanowane w kolejności.</p>
+    ${own.length?`<h3>Moje plany</h3><div class="list">${own.map((pl)=>row('own',pl.id,pl.name,`treningów: ${(pl.templateIds||[]).length}`)).join('')}</div>`:''}
+    <h3>Plany wbudowane</h3>
+    <div class="list">${BUILTIN_PLANS.map((pl)=>row('builtin',pl.id,pl.name,`treningów: ${pl.trainings.length}`)).join('')}</div>`);
 }
 
 /* ---------- Trening na żywo ---------- */
@@ -3358,6 +3486,7 @@ window.App={
   sessionForm, saveSession, deleteSession, loadTemplateIntoSession,
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise, customPhotoChanged, customPhotoRemove,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
+  openLaunch, launchSearch, launchPickClient, launchPlanPick, launchSession, launchTemplate, launchPlanTraining, launchEmpty, addPlanForClient,
   startLive, closeLive, finishLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
   toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, assignPlanForm, assignPlan, planForm, savePlan, deletePlan,

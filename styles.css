@@ -405,3 +405,12 @@ body.has-live-bar #fabWrap{bottom:calc(156px + env(safe-area-inset-bottom))}
 .live-thumb{width:56px;height:56px;flex:none;border:1px solid var(--sky2);border-radius:12px;overflow:hidden;background:#fff}
 .live-thumb img,.live-thumb svg{width:100%;height:100%;display:block}
 .live-ex-head .live-ex-name{flex:1;min-width:0}
+
+/* Szybkie uruchamianie treningu */
+.launch-hero-btn{min-height:56px;padding:14px 22px;font-size:1.05rem;border-radius:14px}
+.launch-actions .btn{min-height:52px}
+.launch-row{min-height:60px}
+.launch-row .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.launch-play-ico{flex:none;width:44px;height:44px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem;padding-left:3px}
+.launch-play{min-width:52px}
+@media(max-width:520px){.launch-actions .btn{flex:1 1 100%}.launch-hero-btn{width:100%}}
