@@ -1715,6 +1715,38 @@ function volumeComparisonHtml(volume){
   const parts=chosen.map(([kg,ico,label])=>`${ico} <b>ok. ${fmtCount(volume/kg)} ${label}</b>`);
   return `<div class="rep-compare">Przerzucone kilogramy to tyle, co ${parts.join(' — albo ')}. Dobra robota!</div>`;
 }
+
+function painPanelHtml(c, p, title){
+  const zones=(p.zones||[]).map(zoneLabel);
+  return `<div class="pain-panel"><h4>${title}</h4><div class="pain-date">${fmtDate(p.date)}</div>
+    <div class="pain-figs">
+      <figure>${bodyDiagram('front',p.zones||[],false,c.sex)}<figcaption>Przód</figcaption></figure>
+      <figure>${bodyDiagram('back',p.zones||[],false,c.sex)}<figcaption>Tył</figcaption></figure>
+    </div>
+    <div class="pain-vas">VAS ${fmt(p.vas,0)}/10</div>
+    <div class="pain-zones">${zones.length?zones.map(esc).join(', '):'Bez zaznaczonych stref'}</div></div>`;
+}
+function painCompareHtml(c, pain){
+  if(!pain.length) return '<p>Brak wpisów bólowych w wybranym okresie.</p>';
+  const first=pain[0], last=pain[pain.length-1];
+  if(pain.length===1 || first===last){
+    return `<div class="pain-compare" style="grid-template-columns:1fr">${painPanelHtml(c,last,'Aktualnie')}</div>
+      <p class="pain-diff">Brak wcześniejszego wpisu bólowego w wybranym okresie, więc nie ma jeszcze porównania „przed / po”.</p>`;
+  }
+  const fz=new Set(first.zones||[]), lz=new Set(last.zones||[]);
+  const gone=[...fz].filter((z)=>!lz.has(z)).map(zoneLabel);
+  const added=[...lz].filter((z)=>!fz.has(z)).map(zoneLabel);
+  const stayed=[...lz].filter((z)=>fz.has(z)).map(zoneLabel);
+  const dv=(Number(last.vas)||0)-(Number(first.vas)||0);
+  const cls=dv<0?'good':dv>0?'bad':'';
+  const verdict=dv<0?`poprawa o ${Math.abs(dv)}`:dv>0?`pogorszenie o ${dv}`:'bez zmian';
+  const list=(arr)=>arr.length?arr.map(esc).join(', '):'—';
+  return `<div class="pain-compare">${painPanelHtml(c,first,'Przed')}${painPanelHtml(c,last,'Po / aktualnie')}</div>
+    <div class="pain-diff ${cls}"><span class="vas-change">VAS: ${fmt(first.vas,0)} → ${fmt(last.vas,0)} (${verdict})</span><br>
+    Strefy, które zniknęły: <b>${list(gone)}</b><br>
+    Strefy nowe: <b>${list(added)}</b><br>
+    Strefy bez zmian: <b>${list(stayed)}</b></div>`;
+}
 function reportHtml(c){
   const range=reportRange();
   const inRange=(date)=> (!range.from || date>=range.from) && (!range.to || date<=range.to);
@@ -1750,13 +1782,9 @@ function reportHtml(c){
     ${last?`<div class="table-wrap"><table><tr><th>Parametr</th><th>Początek</th><th>Aktualnie</th><th>Zmiana</th></tr>
       ${MEAS_FIELDS.map(([k,label,unit])=>`<tr><td>${label}</td><td>${first?fmt(first[k]):'—'} ${unit}</td><td><b>${fmt(last[k])} ${unit}</b></td><td>${change(k)}</td></tr>`).join('')}
       </table></div>`:'<p>Brak pomiarów.</p>'}
-    <h3>Diagram anatomiczny – strefy bólu i zmiany obwodów</h3>
-    <div class="body-diagram">
-      <div class="body-box"><b>Przód</b>${bodyDiagram('front',lastPain?lastPain.zones:[],false,c.sex)}</div>
-      <div class="body-box"><b>Tył</b>${bodyDiagram('back',lastPain?lastPain.zones:[],false,c.sex)}</div>
-    </div>
-    <p class="small">${lastPain?`Ostatni wpis bólowy (${fmtDate(lastPain.date)}): VAS ${fmt(lastPain.vas,0)}/10 – ${lastPain.zones.map(zoneLabel).map(esc).join(', ')||'bez stref'}.`:'Brak wpisów bólowych.'}
-    ${first&&last&&first!==last?` Zmiany obwodów: klatka ${change('chest')}, talia ${change('waist')}, biodra ${change('hips')}, udo L ${change('thighL')}, ramię L ${change('armL')} (cm).`:''}</p>
+    <h3>Ból – przed i po (diagram VAS)</h3>
+    ${painCompareHtml(c,pain)}
+    ${first&&last&&first!==last?`<p class="small">Zmiany obwodów: klatka ${change('chest')}, talia ${change('waist')}, biodra ${change('hips')}, udo L ${change('thighL')}, ramię L ${change('armL')} (cm).</p>`:''}
     <h3>Progresja ciężarów</h3>
     ${Object.values(progMap).length?`<div class="table-wrap"><table><tr><th>Ćwiczenie</th><th>Początek</th><th>Aktualnie</th><th>Maks.</th><th>Zmiana</th></tr>
       ${Object.values(progMap).map((p)=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.first)} kg</td><td><b>${fmt(p.last)} kg</b></td><td>${fmt(p.max)} kg</td><td>${diffHtml(p.last,p.first,'kg')}</td></tr>`).join('')}</table></div>`:'<p>Brak danych treningowych z ciężarem.</p>'}
@@ -1819,6 +1847,19 @@ th{color:#064a68;background:#e6f5fb}
 .body-diagram{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .body-box{border:1px solid #c3e6f4;border-radius:18px;padding:10px;text-align:center}
 .body-box svg{width:100%;max-width:230px;height:auto}
+.zone-dot circle{fill:rgba(192,57,43,0);stroke:rgba(11,127,171,.35);stroke-width:1.4}.zone-dot.selected circle{fill:rgba(192,57,43,.85);stroke:#7e1d12;stroke-width:2}
+.pain-compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.pain-panel{border:1px solid #c3e6f4;border-radius:16px;padding:12px;background:#fbfdff;text-align:center;min-width:0}
+.pain-panel h4{margin:0 0 2px;font-size:1.1rem;color:#064a68}.pain-date{color:#456273;font-weight:700}
+.pain-figs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pain-figs figure{margin:6px 0 0}
+.pain-figs figcaption{font-weight:700;color:#456273}.pain-figs svg{width:100%;max-width:170px;height:auto}
+.pain-vas{font-size:1.6rem;font-weight:900;color:#b02a1e;margin:8px 0 2px}
+.pain-zones{font-size:1rem;font-weight:700;line-height:1.45}
+.pain-diff{border-radius:14px;padding:12px 14px;font-size:1.05rem;line-height:1.55;margin:0 0 12px;border:1px solid #d3e6ee;background:#f4fafc}
+.pain-diff.good{border-color:#9fd8bf;background:#e9f7f0}.pain-diff.bad{border-color:#f0b3ab;background:#fdf0ee}
+.vas-change{font-size:1.25rem;font-weight:900}
+@media(max-width:640px){.pain-compare{grid-template-columns:1fr}}
+@media print{.pain-compare{grid-template-columns:1fr 1fr}.pain-vas{font-size:18pt}.pain-zones,.pain-diff{font-size:11.5pt}}
 .chart svg{width:100%;height:auto}
 .badge{display:inline-block;background:#e6f5fb;color:#064a68;border:1px solid #c3e6f4;border-radius:999px;padding:2px 9px;font-size:.74rem;font-weight:700;margin:2px 3px 2px 0}
 .muted{color:#456273}.small{font-size:.85rem}
@@ -3187,8 +3228,8 @@ function renderLive(){
         ${e.sets.length>1?`<button type="button" class="btn secondary small" onclick="App.liveRemoveSet(${ei})">− seria</button>`:''}
       </div>
     </div>`;}).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
-    <button type="button" class="btn secondary" style="width:100%;margin-top:6px" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
     </div>
+    <button type="button" class="btn secondary live-add-btn" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
     <div class="live-actions">
       <button class="btn secondary" onclick="App.closeLive()">Pauza (zapisz w tle)</button>
       <button class="btn" onclick="App.finishLive()">Zakończ trening</button>
