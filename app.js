@@ -94,12 +94,19 @@ const ACCENTS={
   fiolet:{label:'Fiolet',accent:'#6d28d9',dark:'#4c1d95',light:'#8b5cf6'},
   grafit:{label:'Grafit',accent:'#475569',dark:'#1e293b',light:'#64748b'}
 };
-let prefs=(()=>{ try{ return Object.assign({accent:'blekit',textSize:'normal',trainerName:'Rafał'},
-  JSON.parse(localStorage.getItem(PREFS_KEY)||'{}')); }catch(e){ return {accent:'blekit',textSize:'normal',trainerName:'Rafał'}; } })();
+let prefs=(()=>{ try{ return Object.assign({accent:'blekit',textSize:'normal',trainerName:'Rafał',theme:'light'},
+  JSON.parse(localStorage.getItem(PREFS_KEY)||'{}')); }catch(e){ return {accent:'blekit',textSize:'normal',trainerName:'Rafał',theme:'light'}; } })();
 function savePrefs(){ try{ localStorage.setItem(PREFS_KEY,JSON.stringify(prefs)); }catch(e){} }
+function effectiveTheme(){
+  if(prefs.theme==='dark') return 'dark';
+  if(prefs.theme==='system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+  return 'light';
+}
 function applyPrefs(){
   const a=ACCENTS[prefs.accent]||ACCENTS.blekit;
   const root=document.documentElement;
+  const theme=effectiveTheme();
+  root.dataset.theme=theme;
   root.style.setProperty('--accent',a.accent);
   root.style.setProperty('--accent-dark',a.dark);
   root.style.setProperty('--accent-light',a.light);
@@ -107,14 +114,22 @@ function applyPrefs(){
   root.style.setProperty('--blue-dark',a.dark);
   root.style.fontSize=prefs.textSize==='large'?'18px':'16px';
   const meta=document.querySelector('meta[name="theme-color"]');
-  if(meta) meta.setAttribute('content',a.accent);
+  if(meta) meta.setAttribute('content',theme==='dark'?'#0b1620':a.accent);
 }
+function setTheme(v){ prefs.theme=['light','dark','system'].includes(v)?v:'light'; savePrefs(); applyPrefs(); render(); }
+if(window.matchMedia){ try{ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(prefs.theme==='system') applyPrefs(); }); }catch(e){} }
 function setAccent(key){ if(!ACCENTS[key]) return; prefs.accent=key; savePrefs(); applyPrefs(); render(); }
 function setTextSize(v){ prefs.textSize=v==='large'?'large':'normal'; savePrefs(); applyPrefs(); render(); }
 function setTrainerName(v){ prefs.trainerName=String(v||'').trim(); savePrefs(); }
 function personalizationHtml(){
   return plainSection('settings-personalization','Personalizacja',`
   <div class="card">
+    <label>Motyw</label>
+    <div class="chips">
+      <button type="button" class="chip ${prefs.theme!=='dark'&&prefs.theme!=='system'?'on':''}" onclick="App.setTheme('light')" aria-pressed="${prefs.theme!=='dark'&&prefs.theme!=='system'}">Jasny</button>
+      <button type="button" class="chip ${prefs.theme==='dark'?'on':''}" onclick="App.setTheme('dark')" aria-pressed="${prefs.theme==='dark'}">Ciemny</button>
+      <button type="button" class="chip ${prefs.theme==='system'?'on':''}" onclick="App.setTheme('system')" aria-pressed="${prefs.theme==='system'}">Systemowy</button>
+    </div>
     <label>Kolor akcentu</label>
     <div class="chips">${Object.entries(ACCENTS).map(([k,a])=>
       `<button type="button" class="chip ${prefs.accent===k?'on':''}" onclick="App.setAccent('${k}')" aria-pressed="${prefs.accent===k}"><span class="accent-dot" style="background:${a.accent}"></span>${a.label}</button>`).join('')}</div>
@@ -190,12 +205,12 @@ function lineChart(points, unit='', color='#0b7fab'){
   const X = (i) => pts.length===1 ? W/2 : P + i*(W-2*P)/(pts.length-1);
   const Y = (v) => H-P - (v-min)*(H-2*P)/(max-min);
   const line = pts.map((p,i)=>`${X(i)},${Y(p.y)}`).join(' ');
-  const dots = pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="5" fill="${color}"><title>${esc(p.x)}: ${fmt(p.y)} ${esc(unit)}</title></circle><text x="${X(i)}" y="${Y(p.y)-10}" text-anchor="middle" font-size="13" font-weight="700" fill="#075e80">${fmt(p.y)}</text>`).join('');
+  const dots = pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="5" fill="${color}"><title>${esc(p.x)}: ${fmt(p.y)} ${esc(unit)}</title></circle><text x="${X(i)}" y="${Y(p.y)-10}" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--heading)">${fmt(p.y)}</text>`).join('');
   const labels = pts.map((p,i)=> (pts.length<=8 || i%Math.ceil(pts.length/8)===0 || i===pts.length-1)
-    ? `<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="11.5" fill="#5b7683">${esc(p.x)}</text>` : '').join('');
+    ? `<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="11.5" style="fill:var(--muted)">${esc(p.x)}</text>` : '').join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wykres">
-    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#d7e8ef" stroke-width="2"/>
-    <line x1="${P}" y1="${P-14}" x2="${P}" y2="${H-P}" stroke="#d7e8ef" stroke-width="2"/>
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" style="stroke:var(--line)" stroke-width="2"/>
+    <line x1="${P}" y1="${P-14}" x2="${P}" y2="${H-P}" style="stroke:var(--line)" stroke-width="2"/>
     ${pts.length>1?`<polyline points="${line}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`:''}
     ${dots}${labels}</svg>`;
 }
@@ -3166,7 +3181,7 @@ function addPlanForClient(cid){
 
 /* ---------- Trening na żywo ---------- */
 const LIVE_KEY='medpro2_live_v1';
-let live=null, liveTimer=null, liveAudio=null;
+let live=null, liveTimer=null, liveAudio=null, liveScrollTop=0;
 function saveLive(){ try{ if(live) localStorage.setItem(LIVE_KEY,JSON.stringify(live)); else localStorage.removeItem(LIVE_KEY); }catch(e){} }
 function loadLive(){ try{ const raw=localStorage.getItem(LIVE_KEY); if(raw) live=JSON.parse(raw); }catch(e){} }
 function startLive(sessionId,opts){
@@ -3184,7 +3199,7 @@ function startLive(sessionId,opts){
       exercises:(s.exercises||[]).map((e)=>({exerciseId:e.exerciseId,name:e.name,rest:Number(e.rest)||90,
         superset:e.superset||'',setType:e.setType||'robocza',
         sets:Array.from({length:Math.max(1,Number(e.sets)||1)},()=>({weight:e.weight??'',reps:e.reps??'',done:false}))}))};
-    saveLive();
+    saveLive(); liveScrollTop=0;
   }
   renderLive();
 }
@@ -3193,8 +3208,10 @@ function liveRoot(){
   if(!root){ root=document.createElement('div'); root.id='liveRoot'; document.body.appendChild(root); }
   return root;
 }
-function renderLive(){
+function renderLive(opts){
   if(!live) return;
+  const prevList=document.querySelector('.live-list');
+  if(prevList) liveScrollTop=prevList.scrollTop;
   const bar=document.getElementById('liveBar'); if(bar) bar.remove();
   document.body.classList.remove('has-live-bar');
   clearInterval(liveBarClock); liveBarClock=null;
@@ -3209,7 +3226,7 @@ function renderLive(){
     </div>
     <div class="progress live-progress"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
     <div id="liveTimer"></div>
-    <div class="live-list">
+    <div class="live-list" onscroll="App.liveListScroll(this.scrollTop)">
     ${live.exercises.map((e,ei)=>{
       const ss=e.superset||'';
       const ssPrev=ss&&ei>0&&live.exercises[ei-1].superset===ss;
@@ -3244,8 +3261,15 @@ function renderLive(){
     </div>
     </div>
   </div></div>`;
+  const list=document.querySelector('.live-list');
+  if(list){
+    if(opts&&opts.scrollToBottom){ list.scrollTop=list.scrollHeight; }
+    else { list.scrollTop=liveScrollTop; }
+    liveScrollTop=list.scrollTop;
+  }
   tickLiveTimer();
 }
+function liveListScroll(v){ liveScrollTop=v; }
 let liveBarClock=null;
 function renderLiveBar(){
   let bar=document.getElementById('liveBar');
@@ -3293,7 +3317,7 @@ function liveAddExercise(id){
   const lastPerf=lastExercisePerformance(live.clientId,id,live.sessionId); const last=lastPerf?lastPerf.exercise:null;
   live.exercises.push({exerciseId:id,name:ex.name,rest:90,superset:'',setType:'robocza',
     sets:Array.from({length:3},()=>({weight:last?last.weight??'':'',reps:last?last.reps??'':'',done:false}))});
-  saveLive(); renderLive(); toast('Dodano: '+ex.name);
+  saveLive(); renderLive({scrollToBottom:true}); toast('Dodano: '+ex.name);
 }
 function liveRemoveExercise(ei){
   if(!live) return;
@@ -3577,12 +3601,12 @@ window.App={
   exerciseDetail, customExerciseForm, saveCustomExercise, deleteCustomExercise, customPhotoChanged, customPhotoRemove,
   printReport, saveReportNotes, exportData, importData, clearData, loadSample,
   openLaunch, launchSearch, launchPickClient, launchPlanPick, launchSession, launchTemplate, launchPlanTraining, launchEmpty, addPlanForClient,
-  startLive, closeLive, finishLive, cancelLive, deleteFinishedLive, liveToggleSet, liveSetField, liveRestAdjust, liveRestSkip,
+  startLive, closeLive, finishLive, cancelLive, deleteFinishedLive, liveToggleSet, liveSetField, liveListScroll, liveRestAdjust, liveRestSkip,
   liveOpenAdd, liveRemoveExercise, liveAddSet, liveRemoveSet,
   toggleDictation, saveNote, deleteNote, usePlan, assignBuiltinTraining, assignPlanForm, assignPlan, planForm, savePlan, deletePlan,
   printWorkoutCard, printDocument, downloadReportHtml,
   downloadPrintHtml:()=>downloadPrintHtml(currentPrintTitle,'medpro2-dokument-'+today()+'.html'),
-  setAccent, setTextSize, setTrainerName, showWelcome, finishWelcome, toggleSection,
+  setAccent, setTextSize, setTrainerName, setTheme, showWelcome, finishWelcome, toggleSection,
   toggleFab, quickAction, quickPick, openGlobalSearch, closeGlobalSearch, globalSearchInput, searchGo,
   saveBackupSettings, removeBackupToken, checkBackupConnection, restoreBackup, resolveSyncConflict,
   installApp, openExercisePicker, closeExercisePicker, pickerSearch, pickerSetCat, pickerSetMuscle, pickerChoose,
