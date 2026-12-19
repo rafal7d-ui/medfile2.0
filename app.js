@@ -3207,7 +3207,7 @@ function renderLive(){
       <div class="muted small">${esc(c?c.name:'')} • serie ${doneSets}/${totalSets} • czas: <b id="liveElapsed">0:00</b></div></div>
       <button type="button" class="picker-close" aria-label="Zamknij (trening zapisze się w tle)" onclick="App.closeLive()">×</button>
     </div>
-    <div class="progress" style="margin:10px 0"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
+    <div class="progress live-progress"><i style="width:${totalSets?Math.round(doneSets/totalSets*100):0}%"></i></div>
     <div id="liveTimer"></div>
     <div class="live-list">
     ${live.exercises.map((e,ei)=>{
@@ -3224,9 +3224,9 @@ function renderLive(){
       ${e.sets.map((set,si)=>`<div class="live-set ${set.done?'done':''}">
         <button type="button" class="live-check" aria-label="Seria ${si+1} ${set.done?'zrobiona':'do zrobienia'}"
           onclick="App.liveToggleSet(${ei},${si})">${set.done?'✓':si+1}</button>
-        <label class="live-field">kg<input type="number" inputmode="decimal" min="0" step="0.5" value="${set.weight}"
+        <label class="live-field"><span>kg</span><input type="number" inputmode="decimal" min="0" step="0.5" value="${set.weight}"
           onchange="App.liveSetField(${ei},${si},'weight',this.value)"></label>
-        <label class="live-field">powt.<input type="number" inputmode="numeric" min="0" step="1" value="${set.reps}"
+        <label class="live-field"><span>powt.</span><input type="number" inputmode="numeric" min="0" step="1" value="${set.reps}"
           onchange="App.liveSetField(${ei},${si},'reps',this.value)"></label>
       </div>`).join('')}
       <div class="live-set-btns">
@@ -3234,12 +3234,14 @@ function renderLive(){
         ${e.sets.length>1?`<button type="button" class="btn secondary small" onclick="App.liveRemoveSet(${ei})">− seria</button>`:''}
       </div>
     </div>`;}).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
-    </div>
     <button type="button" class="btn secondary live-add-btn" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
+    </div>
+    <div class="live-foot">
     <button type="button" class="btn live-finish-btn" onclick="App.finishLive()">Zakończ trening</button>
     <div class="live-sub-actions">
       <button type="button" class="btn secondary small" title="Pauza (zapisz w tle)" aria-label="Pauza (zapisz w tle)" onclick="App.closeLive()">⏸ Pauza</button>
       <button type="button" class="btn danger small" title="Anuluj trening (nie zapisuj)" aria-label="Anuluj trening (nie zapisuj)" onclick="App.cancelLive()">Anuluj</button>
+    </div>
     </div>
   </div></div>`;
   tickLiveTimer();
