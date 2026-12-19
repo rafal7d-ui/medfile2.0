@@ -3236,11 +3236,11 @@ function renderLive(){
     </div>`;}).join('') || '<div class="empty">Brak ćwiczeń – dodaj pierwsze przyciskiem poniżej.</div>'}
     </div>
     <button type="button" class="btn secondary live-add-btn" onclick="App.liveOpenAdd()">+ Dodaj ćwiczenie</button>
-    <div class="live-actions">
-      <button class="btn secondary" onclick="App.closeLive()">Pauza (zapisz w tle)</button>
-      <button class="btn" onclick="App.finishLive()">Zakończ trening</button>
+    <button type="button" class="btn live-finish-btn" onclick="App.finishLive()">Zakończ trening</button>
+    <div class="live-sub-actions">
+      <button type="button" class="btn secondary small" title="Pauza (zapisz w tle)" aria-label="Pauza (zapisz w tle)" onclick="App.closeLive()">⏸ Pauza</button>
+      <button type="button" class="btn danger small" title="Anuluj trening (nie zapisuj)" aria-label="Anuluj trening (nie zapisuj)" onclick="App.cancelLive()">Anuluj</button>
     </div>
-    <div class="live-cancel"><button type="button" class="btn danger small" onclick="App.cancelLive()">Anuluj trening (nie zapisuj)</button></div>
   </div></div>`;
   tickLiveTimer();
 }
@@ -3466,8 +3466,8 @@ function finishLive(){
     ${prs.length?`<h3>🏆 Nowe rekordy (${prs.length})</h3>
       ${prs.map((pr)=>`<p style="margin:8px 0">${prBadgeHtml()} <b>${esc(pr.name)}</b> – ${pr.weight?fmt(pr.weight)+' kg × ':''}${pr.reps} powt.${pr.oneRm?' • 1RM ok. '+fmt(pr.oneRm)+' kg':''}</p>`).join('')}`
       :'<p class="muted">Bez nowych rekordów – solidna robota, progresja przyjdzie z kolejnymi treningami.</p>'}
-    <div class="actions"><button class="btn" onclick="App.closeModal()">Zamknij</button>
-      <button class="btn danger" onclick="App.deleteFinishedLive()">🗑 Usuń ten trening</button></div>`);
+    <div class="actions summary-actions"><button class="btn summary-close" onclick="App.closeModal()">Zamknij</button>
+      <button class="btn danger summary-delete" title="Usuń ten trening" aria-label="Usuń ten trening" onclick="App.deleteFinishedLive()">🗑 Usuń</button></div>`);
 }
 loadLive();
 

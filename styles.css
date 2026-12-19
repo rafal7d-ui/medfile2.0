@@ -258,8 +258,12 @@ th{color:var(--blue-dark);background:var(--sky)}
   color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:1.05rem}
 .live-timer.done{background:var(--good);font-weight:800}
 .live-timer-btns{display:flex;gap:8px}
-.live-actions{display:flex;gap:9px;padding-top:10px}
-.live-actions .btn{flex:1;min-height:54px;font-size:1rem}
+.live-finish-btn{flex:none;width:100%;min-height:56px;margin-top:9px;font-size:1.05rem;font-weight:800}
+.live-sub-actions{display:flex;gap:9px;padding-top:9px}
+.live-sub-actions .btn{flex:1;min-width:0;min-height:48px}
+.summary-actions{flex-wrap:nowrap}
+.summary-actions .summary-close{flex:2 1 0;min-width:0;min-height:52px}
+.summary-actions .summary-delete{flex:1 1 0;min-width:0;min-height:52px;white-space:nowrap}
 
 /* ---------- Karta dla podopiecznego ---------- */
 .wc-ex{display:flex;gap:14px;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;break-inside:avoid;background:#fff}
@@ -433,5 +437,3 @@ body.has-live-bar #fabWrap{bottom:calc(156px + env(safe-area-inset-bottom))}
 @media(max-width:640px){.pain-compare{grid-template-columns:1fr}}
 @media print{.pain-compare{grid-template-columns:1fr 1fr;break-inside:avoid}.pain-panel{break-inside:avoid}.pain-vas{font-size:18pt}.pain-zones{font-size:11.5pt}.pain-diff{font-size:11.5pt}}
 
-.live-cancel{display:flex;justify-content:center;padding-top:10px}
-.live-cancel .btn{min-height:44px}
